@@ -44,8 +44,9 @@ def parse_satcat_csv(text: str) -> dict[int, ObjectType]:
 
 def load_catalog(as_of: datetime | None = None, now: datetime | None = None,
                  fetch: Fetcher = http_get, cache_dir: Path | None = None,
-                 groups: list[str] = GROUPS) -> Catalog:
-    """Live catalog from CelesTrak. TLE ages are relative to as_of (default: now)."""
+                 groups: list[str] = GROUPS, fetch_allowed: bool = True, stale_ok: bool = True) -> Catalog:
+    """Live catalog from CelesTrak. TLE ages are relative to as_of (default: now).
+    fetch_allowed / stale_ok: see data/cache.cached_get. Raises RuntimeError when no group has usable data."""
     now = now or datetime.now(timezone.utc).replace(microsecond=0)
     cache_dir = (cache_dir or config.DATA_CACHE_DIR) / "celestrak"
     warnings: list[str] = []
@@ -54,7 +55,7 @@ def load_catalog(as_of: datetime | None = None, now: datetime | None = None,
     counts, malformed = [], 0
     for group in groups:
         gp = cached_get(GP_URL.format(group=group), cache_dir / f"gp-{group}.tle", now, fetch,
-                        lambda t: "\n1 " in t, warnings)
+                        lambda t: "\n1 " in t, warnings, fetch_allowed, stale_ok)
         if gp is None:
             counts.append(f"{group} 0 (unavailable)")
             continue
@@ -63,11 +64,11 @@ def load_catalog(as_of: datetime | None = None, now: datetime | None = None,
         malformed += bad
         counts.append(f"{group} {len(recs)}")
         sc = cached_get(SATCAT_URL.format(group=group), cache_dir / f"satcat-{group}.csv", now, fetch,
-                        lambda t: t.startswith("OBJECT_NAME,"), warnings)
+                        lambda t: t.startswith("OBJECT_NAME,"), warnings, fetch_allowed, stale_ok)
         if sc is not None:
             satcat.update(parse_satcat_csv(sc))
     if not records:
-        raise RuntimeError("No CelesTrak data: every download failed and there is no cache. " + "; ".join(warnings))
+        raise RuntimeError("No CelesTrak data: " + "; ".join(warnings))
     notes = f"CelesTrak GP groups: {', '.join(counts)}. Malformed TLEs skipped: {malformed}."
     if warnings:
         notes += " Warnings: " + "; ".join(warnings)

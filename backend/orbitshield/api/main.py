@@ -25,7 +25,6 @@ from orbitshield import __version__, config, engine
 from orbitshield.models import (
     Catalog,
     ConjunctionList,
-    Degradation,
     ErrorBody,
     ManeuverPlan,
     ScenarioDetail,
@@ -158,10 +157,15 @@ class ScreeningFailed(Exception):
 conjunction_index: dict = {}
 
 
-def run_screen(catalog: Catalog, asset_id: int, days: float, report_km: float) -> ConjunctionList:
-    """One full screen plus Pc assessment; the window starts when the catalog was loaded."""
-    result = assess_all(screen.conjunction_list(catalog, asset_id, catalog.generated_at, days, report_km)[0], catalog)
-    conjunction_index.update({c.id: (c, catalog) for c in result.conjunctions})
+def run_screen(catalog: Catalog, asset_id: int, days: float, report_km: float,
+               degradation: tuple = (0.0, 0.0, 0.0)) -> ConjunctionList:
+    """One full screen plus Pc assessment; the window starts when the catalog was loaded.
+    degradation = (age_offset_days, noise_km, drop_fraction) for the robustness lab."""
+    result, _, degraded = screen.conjunction_list(catalog, asset_id, catalog.generated_at, days, report_km,
+                                                  *degradation)
+    result = assess_all(result, degraded)
+    if degradation == (0.0, 0.0, 0.0):  # plans are for the real data; a degraded id would shadow a clean one
+        conjunction_index.update({c.id: (c, degraded) for c in result.conjunctions})
     return result
 
 
@@ -176,22 +180,24 @@ class _Screens:
         self.jobs: dict[tuple, Future] = {}
         self.latest: dict[tuple, ConjunctionList] = {}
 
-    def get(self, asset_id: int, days: float, report_km: float) -> ConjunctionList | None:
+    def get(self, asset_id: int, days: float, report_km: float,
+            degradation: tuple = (0.0, 0.0, 0.0)) -> ConjunctionList | None:
         """The result, or None while the first screen for these parameters is still running.
+        degradation = (age_offset_days, noise_km, drop_fraction): each setting is its own screen.
 
         Raises ValueError for an unknown asset, RuntimeError if no catalog is available, and
         ScreeningFailed if the screen itself failed (the next request retries it).
         """
         catalog, version = live_catalog.get_catalog()
         screen.find_asset(catalog, asset_id)
-        params = (asset_id, days, report_km)
+        params = (asset_id, days, report_km, tuple(float(x) for x in degradation))
         key = (*params, version)
         with self.lock:
             job = self.jobs.get(key)
             if job is None:
-                for old in [k for k in self.jobs if k[:3] == params]:
+                for old in [k for k in self.jobs if k[:-1] == params]:
                     del self.jobs[old]
-                job = self.jobs[key] = self.pool.submit(run_screen, catalog, asset_id, days, report_km)
+                job = self.jobs[key] = self.pool.submit(run_screen, catalog, asset_id, days, report_km, params[3])
                 job.add_done_callback(lambda f, params=params: self._store(params, f))
             if not job.done():
                 return self.latest.get(params)
@@ -231,7 +237,7 @@ def conjunctions(
     if mock:
         return mock_conjunctions()
     try:
-        result = screens.get(asset_id, days, report_km)
+        result = screens.get(asset_id, days, report_km, (age_offset_days, noise_km, drop_fraction))
     except ValueError as exc:
         return error(404, "ASSET_NOT_FOUND", str(exc))
     except ScreeningFailed as exc:
@@ -242,9 +248,7 @@ def conjunctions(
         return error(503, "SCREENING_IN_PROGRESS",
                      f"Screening NORAD {asset_id} over {days:g} days is running; retry shortly.",
                      headers={"Retry-After": "10"})
-    # PLACEHOLDER: degradation is echoed but does not change results until M5.1.
-    return result.model_copy(update={"degradation": Degradation(
-        age_offset_days=age_offset_days, noise_km=noise_km, drop_fraction=drop_fraction)})
+    return result
 
 
 class PlanningFailed(Exception):

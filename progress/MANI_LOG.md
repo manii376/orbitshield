@@ -93,6 +93,67 @@
 
 ## Log entries (newest first)
 
+### 2026-12-15 · Phase 5 · M5.1 Robustness (prompt M-010)
+
+**Task:** Make the degradation parameters real; handle bad inputs; robustness table for the pitch.
+**What was done:**
+- `data/degrade.py` (new), `degrade(catalog, asset_id, age_offset_days, noise_km, drop_fraction)`, seeded (`config.DEGRADATION_SEED` = 0):
+  - `age_offset_days`: added to every object's TLE age (asset included) for the uncertainty model. Sigmas, Pc and confidence change; positions don't.
+  - `noise_km`: each secondary gets a Gaussian TEME position error (1-sigma per axis), constant over the window, and its covariance gets + noise_km² on every axis. Never applied to the asset.
+  - `drop_fraction`: removes that fraction of objects, never the asset.
+  - Draws are indexed by NORAD ID, so each object always gets the same noise and drop draw: reproducible, and the 10% drop set is inside the 30% one.
+- The degradation travels with the catalog as private pydantic attributes (never serialised; the contract JSON is unchanged), so screening, `assess` and the planner all use the degraded data:
+  - `screen.screen` adds the offsets to the candidate samples and to the refinement states.
+  - `risk/assess.state_at` returns a `State` (r, v, age, perigee, noise); `state_covariance` inflates by noise².
+  - The near cache is keyed by (asset, degradation).
+- `screen.conjunction_list` applies the degradation and returns the degraded catalog as a third value. `engine.run_pipeline` uses it; new `engine.degraded_catalog(...)` gives the same catalog for planning on degraded data.
+  - The result's `degradation` block gives the values applied; notes add "Degraded for the robustness lab (seed 0): … N of M objects dropped".
+- API `/api/conjunctions`: each degradation setting is its own cached background screen (it used to be only echoed).
+  - Only clean screens are registered for `/maneuver`, because a degraded event can share its id with the real one.
+- Bad inputs:
+  - Empty or malformed TLE data: 0 objects, then "No TLE for NORAD …" (404 `ASSET_NOT_FOUND` in the API).
+  - Unknown asset: `ValueError` / 404.
+  - A catalog with only the asset: empty list.
+  - NaN states (SGP4 failures): never form a bracket.
+  - `assess_all` keeps a conjunction UNASSESSED (and names it in notes) if SGP4 fails at TCA, instead of failing the whole list. `state_at` also rejects non-finite states.
+- **Data source fallback** (`engine.load_catalog("auto")`, only the first step may contact Space-Track):
+  1. Space-Track: fresh cache or one download.
+  2. CelesTrak: fresh cache or download.
+  3. The Space-Track cache, however old.
+  4. The CelesTrak cache, however old.
+  - Each fallback is logged and added to `notes` ("Fallback to CelesTrak: Space-Track unavailable (…)"). Stale-cache warnings give the cache age ("using cached gp.json, 30.0 h old (stale)").
+  - `cached_get` gained `fetch_allowed` / `stale_ok`.
+  - Space-Track data with no usable TLE, or a corrupt cache, now raises instead of returning an empty catalog.
+**Outputs:** robustness table in `notebooks/mani/robustness_results.md`. CZ-4C DEB vs Cartosat-3 (TCA 2026-12-18 03:50Z, miss 3.58 km on today's TLEs):
+
+| Setting | Miss km | Pc | Confidence | Note |
+| --- | --- | --- | --- | --- |
+| clean | 3.58 | 1.29e-5 | 0.38 | 14 events, 4 with Pc ≥ 1e-6 |
+| age +1 d | 3.58 | 1.37e-5 | 0.28 | |
+| age +3 d | 3.58 | 8.14e-6 | 0.16 | |
+| age +7 d | 3.58 | 2.33e-6 | 0.07 | ellipse 6.0 → 46.9 km: dilution |
+| noise 0.5 km | 3.79 | 1.64e-5 | 0.38 | 16 events, 6 with Pc ≥ 1e-6 |
+| noise 1 km | 4.01 | 1.57e-5 | 0.38 | 16 events, 9 |
+| noise 2 km | 4.45 | 1.01e-5 | 0.38 | 18 events, 17 |
+| drop 10% | 3.58 | 1.29e-5 | 0.38 | 14 events |
+| drop 30% | n/a | n/a | n/a | 10 events, CZ-4C dropped |
+
+**Files changed:** `backend/orbitshield/data/degrade.py` (new), `data/cache.py`, `data/spacetrack.py`, `data/celestrak.py`, `engine.py`, `models.py` (private attributes only), `screening/screen.py`, `risk/assess.py`, `maneuver/planner.py`, `api/main.py`, `config.py`. Tests: `test_robustness.py` (new), `test_spacetrack.py`, `test_api.py`, `test_screening.py`. Notebook: `notebooks/mani/robustness_results.md`.
+**Tests / results:** `pytest backend/tests`: 199 passed (180 before).
+- +14 robustness tests: identity without degradation; seeded, nested drops that spare the asset; Gaussian noise never on the asset; age and noise reaching the states; Pc and confidence moving the right way on the planted event; drop 100%; empty or malformed TLEs; unknown asset; asset-only catalog; NaN states; unassessable conjunctions kept.
+- +5 source tests: the 4-step fallback, one Space-Track try only; the stale-cache age in the warning; no usable TLEs; a corrupt cache.
+- The API degradation test now expects a separate screen.
+**Decisions:**
+- Noise is a constant inertial offset per secondary over the window: a simple model of a position-measurement error, not an orbit-consistent perturbation.
+- Age offset doesn't change the reported `tle_age_days` (the prompt says "for the uncertainty model").
+- Fallback order as the prompt asks: CelesTrak before a stale Space-Track cache, even if that cache is only hours old (CelesTrak has fewer objects, ~13k vs ~32k).
+- Degraded screens aren't registered for manoeuvre planning (shared ids).
+**Placeholders / assumptions:** `DEGRADATION_SEED = 0`.
+**Issues:** the confidence formula ignores noise below the TLE in-track sigma (by design: hypot with a 6 km sigma), so the noise rows keep 0.38.
+**Next:** M5.3.
+
+---
+
 ### 2026-12-15 · Phase 5 · M5.0 Confirmations and confidence re-scale (prompt M-010)
 
 **Task:** Record the confirmed re-screen rule; re-scale `confidence` so it is not "low" for nearly every event.
