@@ -1,0 +1,230 @@
+"""Pydantic models: the code form of the interface contracts (PROJECT_CONTEXT.md Section 8, v1).
+
+Every API response and every engine.py return value is one of these models.
+Units follow Section 8.1: km, km/s, Δv in m/s, ISO 8601 UTC times with `Z`, plain-float
+probabilities. `None` (JSON `null`) means "not yet computed".
+Unknown fields are rejected so that drift from the contract fails loudly in tests.
+"""
+
+from enum import StrEnum
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict
+
+
+class ContractModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+# --- Enums (Section 8.1) ---
+
+
+class ObjectType(StrEnum):
+    PAYLOAD = "PAYLOAD"
+    ROCKET_BODY = "ROCKET_BODY"
+    DEBRIS = "DEBRIS"
+    UNKNOWN = "UNKNOWN"
+
+
+class RiskLevel(StrEnum):
+    CRITICAL = "CRITICAL"
+    HIGH = "HIGH"
+    MEDIUM = "MEDIUM"
+    LOW = "LOW"
+    UNASSESSED = "UNASSESSED"
+
+
+class Source(StrEnum):
+    LIVE = "live"
+    MOCK = "mock"
+    SCENARIO = "scenario"
+
+
+class Direction(StrEnum):
+    IN_TRACK = "in-track"
+    RADIAL = "radial"
+    CROSS_TRACK = "cross-track"
+
+
+# --- Catalog (Section 8.3.1) ---
+
+
+class CatalogObject(ContractModel):
+    norad_id: int
+    name: str
+    object_type: ObjectType
+    is_asset: bool
+    epoch_utc: AwareDatetime
+    tle_age_days: float
+    tle_line1: str
+    tle_line2: str
+
+
+class Catalog(ContractModel):
+    source: Source
+    generated_at: AwareDatetime
+    notes: str | None = None
+    count: int
+    objects: list[CatalogObject]
+
+
+# --- Conjunctions (Section 8.3.2) ---
+
+
+class AssetRef(ContractModel):
+    norad_id: int
+    name: str
+
+
+class Window(ContractModel):
+    start_utc: AwareDatetime
+    days: float
+
+
+class Degradation(ContractModel):
+    """Robustness-lab settings applied to the input data (all 0 = clean data)."""
+
+    age_offset_days: float
+    noise_km: float
+    drop_fraction: float
+
+
+class ConjunctionObject(ContractModel):
+    norad_id: int
+    name: str
+    object_type: ObjectType
+    tle_age_days: float
+
+
+class EncounterPlane(ContractModel):
+    """Miss vector and combined position uncertainty projected onto the plane
+    perpendicular to the relative velocity at TCA (used for 2D Pc)."""
+
+    miss_x_km: float
+    miss_z_km: float
+    sigma_major_km: float
+    sigma_minor_km: float
+    angle_deg: float
+    hbr_km: float
+
+
+class Conjunction(ContractModel):
+    id: str  # <primary>-<secondary>-<TCA as YYYYMMDDTHHMMSSZ>
+    primary: ConjunctionObject
+    secondary: ConjunctionObject
+    tca_utc: AwareDatetime
+    hours_to_tca: float
+    miss_distance_km: float
+    relative_speed_kms: float
+    pc: float | None
+    pc_method: str  # e.g. "foster2d", "pending"
+    pc_mc: float | None
+    risk_score: int | None  # 0-100
+    risk_level: RiskLevel
+    confidence: float | None
+    encounter_plane: EncounterPlane | None
+    briefing: str | None
+
+
+class ConjunctionList(ContractModel):
+    source: Source
+    generated_at: AwareDatetime
+    notes: str | None = None
+    asset: AssetRef
+    window: Window
+    degradation: Degradation
+    conjunctions: list[Conjunction]
+
+
+# --- Maneuver plan (Section 8.3.3) ---
+
+
+class RecommendedBurn(ContractModel):
+    burn_time_utc: AwareDatetime
+    hours_before_tca: float
+    direction: Direction
+    delta_v_ms: float
+    pc_after: float
+    miss_distance_after_km: float
+
+
+class ManeuverOption(ContractModel):
+    burn_time_utc: AwareDatetime
+    direction: Direction
+    delta_v_ms: float
+    pc_after: float
+    miss_distance_after_km: float
+    meets_target: bool
+
+
+class ReturnBurn(ContractModel):
+    burn_time_utc: AwareDatetime
+    delta_v_ms: float
+
+
+class ManeuverConstraints(ContractModel):
+    max_altitude_change_km: float
+    altitude_change_km: float
+    within_station_keeping: bool
+
+
+class TrajectoryPoint(ContractModel):
+    t: AwareDatetime
+    x_km: float  # ECEF
+    y_km: float
+    z_km: float
+
+
+class ManeuverPlan(ContractModel):
+    source: Source
+    generated_at: AwareDatetime
+    notes: str | None = None
+    conjunction_id: str
+    pc_before: float
+    pc_target: float
+    recommended: RecommendedBurn
+    options: list[ManeuverOption]
+    return_burn: ReturnBurn
+    total_delta_v_ms: float
+    # ASSUMPTION: the contract example is an empty list; items are taken to be conjunctions
+    # created by the burn, in the Section 8.3.2 shape.
+    secondary_conjunctions: list[Conjunction]
+    constraints: ManeuverConstraints
+    trajectory_before: list[TrajectoryPoint]
+    trajectory_after: list[TrajectoryPoint]
+    briefing: str
+
+
+# --- Scenarios (Section 8.3.4 and GET /api/scenarios/{name}) ---
+
+
+class Scenario(ContractModel):
+    name: str
+    title: str
+    description: str
+    asset_norad_id: int
+    as_of_utc: AwareDatetime
+
+
+class ScenarioList(ContractModel):
+    source: Source
+    generated_at: AwareDatetime
+    notes: str | None = None
+    scenarios: list[Scenario]
+
+
+class ScenarioDetail(ContractModel):
+    scenario: Scenario
+    conjunctions: ConjunctionList
+    maneuvers: dict[str, ManeuverPlan]  # keyed by conjunction id
+
+
+# --- Errors (Section 8.2) ---
+
+
+class ErrorInfo(ContractModel):
+    code: str
+    message: str
+
+
+class ErrorBody(ContractModel):
+    error: ErrorInfo
