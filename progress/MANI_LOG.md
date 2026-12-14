@@ -12,7 +12,7 @@
 
 - **Last updated:** 2026-12-14
 - **Phase:** 0 (setup and contracts)
-- **Working on:** M0.1 done (branch protection: pending)
+- **Working on:** M0.1 done (branch protection not available on free plan + private repo)
 - **Branch:** main
 - **Blocked by:** nothing
 - **Next up:** M0.2 backend skeleton · M0.3 stub endpoints · B0.1 register at space-track.org
@@ -47,7 +47,7 @@
 **Files changed:** none beyond the starter kit (first commit `[shared] Starter kit: project context, CLAUDE.md, logs, contracts`).
 **Tests / results:** JSON parse check passed for 4 contract files.
 **Decisions:** reused the existing empty repo instead of creating a new one.
-**Placeholders / assumptions:** branch protection: pending.
+**Placeholders / assumptions:** branch protection: not available (GitHub API 403: "Upgrade to GitHub Pro or make this repository public"; free account + private repo). Until then, both follow the PR-only workflow by convention.
 **Issues:** none.
 **Next:** M0.2 backend skeleton.
 
