@@ -30,9 +30,10 @@ MONTE_CARLO_TARGET_HITS: float = 100.0  # expected hits aimed for: ~10% statisti
 MONTE_CARLO_BATCH: int = 1_000_000  # samples drawn per batch (memory)
 MONTE_CARLO_MIN_PC: float = 1e-6  # below this, even 20 million samples expect < 20 hits: pc_mc stays null
 
-# --- Confidence (Mani's M4.1 formula, documented in risk/assess.py) ---
-CONFIDENCE_AGE_SCALE_DAYS: float = 10.0  # PLACEHOLDER: judgement value, not calibrated. sum of both TLE ages at TCA that halves the age factor
-CONFIDENCE_SIGMA_SCALE: float = 20.0  # PLACEHOLDER: judgement value, not calibrated. in-track sigma / miss ratio that halves the uncertainty factor
+# --- Confidence (formula in risk/assess.py; re-scaled in M-010) ---
+# confidence = 1 / (1 + σ_in / σ½): σ_in is the combined calibrated in-track sigma at TCA, and σ½ is that sigma
+# for two low-regime TLEs both this many days old, so confidence is 0.5 there (~0.9 at 1 day, ~0.16 at 7 days).
+CONFIDENCE_HALF_AGE_DAYS: float = 3.0
 CONFIDENCE_LOW: float = 0.4  # below this, briefings advise waiting for fresher tracking data
 
 # --- Risk levels ---
@@ -62,6 +63,8 @@ RESCREEN_RADIUS_KM: float = 300.0  # screening keeps candidate samples this clos
 # A burn is rejected if its re-screen finds a NEW conjunction with Pc >= this. The manoeuvre trigger, not the
 # target: days ahead, TLE in-track sigmas of 20-30 km give ~1e-6..1e-5 to ANY pass within 5 km, so the target
 # (1e-6) rejected every burn for real events (M-009). Lower new events are listed in secondary_conjunctions.
+# DECISION (confirmed by Mani, M-010): 1e-4, the manoeuvre trigger, so a dodge never creates a conflict that would
+# itself need a burn. Setting it to PC_MANEUVER_TARGET restores the stricter rule (then real burns rarely pass).
 RESCREEN_REJECT_PC: float = PC_MANEUVER_TRIGGER
 
 # --- Data ---

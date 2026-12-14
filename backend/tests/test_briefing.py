@@ -1,32 +1,44 @@
-"""M4.1 confidence formula and briefing templates. No network."""
+"""M4.1 confidence formula (re-scaled in M-010) and briefing templates. No network."""
 
+import math
 from datetime import datetime, timezone
 
 import numpy as np
 import pytest
 
 from orbitshield.briefing.templates import burn_words, conjunction_briefing, fmt_pc, one_in_n
-from orbitshield.risk.assess import confidence
+from orbitshield.risk.assess import confidence, half_confidence_sigma_km
+from orbitshield.uncertainty.model import sigmas
 
 TCA = datetime(2026, 12, 16, 4, 35, 12, tzinfo=timezone.utc)
 
 
+def pair_conf(age1, age2, perigee=500.0):
+    """Confidence for two TLEs of these ages at TCA, from the calibrated in-track sigmas."""
+    return confidence(math.hypot(sigmas(age1, perigee)[0][1], sigmas(age2, perigee)[0][1]))
+
+
 def test_confidence_bounded_and_perfect_data_is_one():
-    assert confidence(0, 0, 0.0, 1.0) == 1.0
-    rng = np.random.default_rng(0)
-    for a1, a2, s, m in rng.uniform([-2, -2, 0, 0], [30, 30, 500, 10], (500, 4)):
-        assert 0 < confidence(a1, a2, s, m) <= 1
+    assert confidence(0.0) == 1.0 and confidence(-1.0) == 1.0
+    for s in np.random.default_rng(0).uniform(0, 1000, 500):
+        assert 0 < confidence(s) <= 1
 
 
-def test_confidence_falls_with_either_age_and_with_sigma():
+def test_confidence_falls_with_sigma_and_either_age():
+    assert all(np.diff([confidence(s) for s in [0.1, 1, 5, 20, 80, 500]]) < 0)
     ages = [0, 0.5, 1, 3, 7, 14]
-    assert all(np.diff([confidence(a, 1.0, 2.0, 1.0) for a in ages]) < 0)  # primary older
-    assert all(np.diff([confidence(1.0, a, 2.0, 1.0) for a in ages]) < 0)  # secondary older
-    assert all(np.diff([confidence(1, 1, s, 1.0) for s in [0.1, 1, 5, 20, 80]]) < 0)  # wider in-track sigma
-    assert all(np.diff([confidence(1, 1, 5.0, m) for m in [5, 2, 1, 0.3]]) < 0)  # same sigma, smaller miss
-    assert confidence(-3, 0, 1, 1) == confidence(0, 0, 1, 1)  # negative ages count as 0
-    assert confidence(5, 5, 0, 1) == pytest.approx(0.5)  # ages summing to 10 d halve it
-    assert confidence(0, 0, 20, 1) == pytest.approx(0.5)  # in-track sigma 20 × miss halves it
+    for perigee in (500.0, 700.0):  # both calibration regimes
+        assert all(np.diff([pair_conf(a, 1.0, perigee) for a in ages]) < 0)  # primary older
+        assert all(np.diff([pair_conf(1.0, a, perigee) for a in ages]) < 0)  # secondary older
+    assert confidence(half_confidence_sigma_km()) == pytest.approx(0.5)
+
+
+def test_confidence_scale_targets():
+    """M-010 targets (low regime, Cartosat-3's): < 1 day -> >= 0.7, ~3 days -> ~0.5, 7+ days -> <= 0.25."""
+    assert pair_conf(0.5, 0.5) >= 0.7 and pair_conf(1.0, 1.0) >= 0.7
+    assert pair_conf(3.0, 3.0) == pytest.approx(0.5, abs=0.01)
+    assert pair_conf(7.0, 7.0) <= 0.25 and pair_conf(10.0, 10.0) <= 0.25
+    assert pair_conf(7.0, 7.0, perigee=700.0) > pair_conf(7.0, 7.0)  # higher orbits keep accuracy longer
 
 
 @pytest.mark.parametrize("pc,text", [
