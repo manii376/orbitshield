@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "orbitshield"
+version = "0.1.0"
+description = "OrbitShield engine and API: space debris collision prediction and avoidance."
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi",
+    "pydantic>=2",
+    "python-dotenv",
+]
+
+[tool.setuptools.packages.find]
+include = ["orbitshield*"]

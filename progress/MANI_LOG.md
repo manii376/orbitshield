@@ -12,10 +12,10 @@
 
 - **Last updated:** 2026-12-14
 - **Phase:** 0 (setup and contracts)
-- **Working on:** M0.1 done (branch protection not available on free plan + private repo)
-- **Branch:** main
+- **Working on:** M0.2 backend skeleton + M0.3 stub endpoints done (all endpoints serve the contract examples)
+- **Branch:** mani/M0.2-backend-skeleton (merged)
 - **Blocked by:** nothing
-- **Next up:** M0.2 backend skeleton · M0.3 stub endpoints · B0.1 register at space-track.org
+- **Next up:** M1.1 CelesTrak download with cache, TLE parsing, `Catalog` model · B0.1 register at space-track.org · B0.2 sign off contracts v1
 - **Contracts v1 signed off:** not yet (do this in B0.2)
 
 ## Requests for Arjun
@@ -34,6 +34,36 @@
 ---
 
 ## Log entries (newest first)
+
+### 2026-12-14 · Phase 0 · M0.2 + M0.3 Backend skeleton and stub endpoints
+
+**Task:** Backend package, team defaults, contract models, engine facade stubs, FastAPI app whose endpoints serve the contract examples.
+**What was done:**
+- `backend/pyproject.toml`: `pip install -e backend` installs `orbitshield` (Python ≥ 3.11).
+- Subpackages `data`, `propagation`, `screening`, `uncertainty`, `risk`, `maneuver`, `briefing`, `api`, each with a one-line docstring.
+- `config.py`: every Section 5.2 default as a typed constant; `ASSET_NORAD_ID` read from `.env` (default 25544).
+- `models.py`: pydantic models mirroring Section 8.3 (catalog, conjunctions, encounter plane, maneuver plan, scenarios, error body), with enums for object type, risk level, source and direction; unknown fields are rejected.
+- `engine.py`: Section 8.4 signatures, each raising `NotImplementedError("Phase N")`.
+- `api/main.py`: all Section 8.2 endpoints with CORS (all origins). They serve `contracts/examples/` validated through the models (`source: "mock"`). Every error (404, 405, 422) uses the Section 8.2 error body: `CONJUNCTION_NOT_FOUND`, `SCENARIO_NOT_FOUND`, `NOT_FOUND`, `INVALID_REQUEST`.
+- Query parameters are validated (`days`, `report_km` > 0; robustness-lab values ≥ 0; `drop_fraction` ≤ 1; 0 < `pc_target` < 1).
+- `requirements.txt` (Mani section): added `httpx2` for FastAPI's TestClient (Starlette deprecates `httpx` for it).
+
+**Outputs:** API on `uvicorn orbitshield.api.main:app --port 8000`; all endpoints checked with curl (200s, plus 404 error bodies).
+**Files changed:** `backend/` (new), `requirements.txt` (Mani section), `progress/MANI_LOG.md`
+**Tests / results:** `pytest backend/tests`: 27 passed. Every contract example validates and round-trips to identical JSON (times keep the `Z`); each endpoint returns its example; 404, 422 and unknown-route error bodies; CORS header; engine stubs raise.
+**Decisions:** none new.
+**Placeholders / assumptions:**
+- CORS allows all origins (restrict before deployment).
+- `ASSET_NORAD_ID` 25544 (ISS) until the Cartosat-3 ID is confirmed.
+- `risk_score` is typed as an integer (the contract examples are 74 and 42).
+- `secondary_conjunctions` items are assumed to be conjunctions in the 8.3.2 shape (the example is an empty list).
+- Mock maneuver: only `25544-90001-20261216T043512Z` has a plan; other IDs return 404 `CONJUNCTION_NOT_FOUND`.
+- Mock `/api/scenarios/{name}`: each listed scenario returns the example conjunctions and plan. M4.4 will read `scenarios/output/`.
+- Query parameters (`asset_id`, `days`, ...) are accepted but do not change the mock output yet.
+**Issues:** none.
+**Next:** M1.1.
+
+---
 
 ### 2026-12-14 · Phase 0 · [shared] Workflow: Claude chat as planning assistant
 
