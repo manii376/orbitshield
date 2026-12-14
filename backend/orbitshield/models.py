@@ -1,9 +1,10 @@
-"""Pydantic models: the code form of the interface contracts (PROJECT_CONTEXT.md Section 8, v1).
+"""Pydantic models: the code form of the interface contracts (PROJECT_CONTEXT.md Section 8, v2).
 
 Every API response and every engine.py return value is one of these models.
 Units follow Section 8.1: km, km/s, Δv in m/s, ISO 8601 UTC times with `Z` and exactly 3 decimals
 (e.g. 2026-12-15T15:30:52.456Z; inputs may have 0 or 3), plain-float
-probabilities. `None` (JSON `null`) means "not yet computed".
+probabilities. `None` (JSON `null`) means "not yet computed". Δv is signed along its direction
+(+ prograde / outward / orbit-normal); totals are sums of magnitudes. miss_z_km is always 0 (CARA frame).
 Unknown fields are rejected so that drift from the contract fails loudly in tests.
 """
 
@@ -239,8 +240,26 @@ class ScenarioDetail(ContractModel):
 # --- Errors (Section 8.2) ---
 
 
+class ErrorCode(StrEnum):
+    ASSET_NOT_FOUND = "ASSET_NOT_FOUND"
+    CONJUNCTION_NOT_FOUND = "CONJUNCTION_NOT_FOUND"
+    SCENARIO_NOT_FOUND = "SCENARIO_NOT_FOUND"
+    NOT_FOUND = "NOT_FOUND"
+    METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED"
+    HTTP_ERROR = "HTTP_ERROR"  # any other HTTP status raised by the framework
+    INVALID_REQUEST = "INVALID_REQUEST"
+    NO_MANEUVER_NEEDED = "NO_MANEUVER_NEEDED"
+    NO_FEASIBLE_MANEUVER = "NO_FEASIBLE_MANEUVER"
+    SCREENING_IN_PROGRESS = "SCREENING_IN_PROGRESS"  # 503 + Retry-After: poll
+    PLANNING_IN_PROGRESS = "PLANNING_IN_PROGRESS"  # 503 + Retry-After: poll
+    CATALOG_UNAVAILABLE = "CATALOG_UNAVAILABLE"
+    SCREENING_FAILED = "SCREENING_FAILED"
+    PLANNING_FAILED = "PLANNING_FAILED"
+    SCENARIO_INVALID = "SCENARIO_INVALID"
+
+
 class ErrorInfo(ContractModel):
-    code: str
+    code: ErrorCode
     message: str
 
 

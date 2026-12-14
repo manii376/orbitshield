@@ -68,8 +68,9 @@ def rotated(sig_major, sig_minor, angle_deg):
 
 def test_contract_example_planes_are_consistent():
     # contracts/examples/conjunctions.json: Pc 2.4e-4 and 3.0e-6 from the listed encounter planes
-    assert foster_pc([0.38, 0.18], rotated(1.2, 0.068, 5.0), 0.02) == pytest.approx(2.4e-4, rel=0.05)
-    assert foster_pc([0.2, 0.15], rotated(20.0, 3.3, 20.0), 0.02) == pytest.approx(3.0e-6, rel=0.05)
+    # (contract v2: miss along x, miss_z 0)
+    assert foster_pc([0.42, 0.0], rotated(1.2, 0.068, 20.4), 0.02) == pytest.approx(2.4e-4, rel=0.05)
+    assert foster_pc([0.25, 0.0], rotated(20.0, 3.3, 20.0), 0.02) == pytest.approx(3.0e-6, rel=0.05)
 
 
 def test_ellipse_round_trip():

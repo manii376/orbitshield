@@ -17,7 +17,7 @@
 5. Architecture and technical design
 6. Tech stack
 7. Repository structure and ownership
-8. Interface contracts (v1)
+8. Interface contracts (v2)
 9. Git workflow
 10. Build plan: phases, tasks, gates
 11. Communication and progress logs
@@ -309,7 +309,15 @@ orbitshield/                          (repo root)
 
 ---
 
-## 8. Interface contracts (v1)
+## 8. Interface contracts (v2)
+
+**v2 (proposed by Mani in M-010, pending teammate's B0.2 sign-off).** Changes from v1:
+- Example times carry 3 decimals, like every output.
+- `delta_v_ms` is signed.
+- `miss_z_km` is always 0.
+- Documented: the `load_catalog` sources, `as_of` in `run_pipeline`, `make_synthetic_threat`, and the error codes.
+
+No field was added, renamed or removed.
 
 Contract-first rule: both sides build against these shapes from day 1. Mani's API must return exactly these fields; teammate's frontend must handle every documented value, including `null`. Example files live in `contracts/examples/` and are copied below.
 
@@ -317,9 +325,10 @@ Contract-first rule: both sides build against these shapes from day 1. Mani's AP
 
 | Item | Convention |
 | --- | --- |
-| Times | ISO 8601 UTC with `Z` and exactly 3 decimals in every output, e.g. `2026-12-16T04:35:12.456Z`; inputs may have 0 or 3 decimals (the examples in `contracts/examples/` use 0). The conjunction `id` keeps whole seconds |
+| Times | ISO 8601 UTC with `Z` and exactly 3 decimals in every output and example, e.g. `2026-12-16T04:35:12.456Z`; inputs may have 0 or 3 decimals. The conjunction `id` keeps whole seconds |
 | Distances | kilometres (`_km`) |
 | Speeds | km/s (`_kms`); Δv in m/s (`_ms`) |
+| Δv sign | `delta_v_ms` is signed along its `direction`: + prograde (in-track), outward (radial), orbit-normal (cross-track); − the opposite. The return burn has the opposite sign of the first burn. `total_delta_v_ms` is the sum of the magnitudes (always ≥ 0) |
 | Positions | Earth-fixed ECEF/ITRF, km (Cesium needs metres: multiply by 1000) |
 | Probabilities | plain floats (e.g. `2.4e-4`), never percentages or logs |
 | Object IDs | NORAD catalog numbers (integers) |
@@ -329,6 +338,7 @@ Contract-first rule: both sides build against these shapes from day 1. Mani's AP
 | `source` field | `live`, `mock` or `scenario` |
 | Directions | `in-track`, `radial`, `cross-track` |
 | Not yet computed | `null` (e.g. `pc`, `risk_score`, `encounter_plane`) |
+| Encounter plane | NASA CARA frame: x along the miss vector, y along the relative velocity, z completing the set. So `miss_x_km` = the miss distance and `miss_z_km` is always 0; the ellipse (`sigma_major_km`, `sigma_minor_km`, `angle_deg` from x) carries the geometry |
 
 ### 8.2 REST endpoints
 
@@ -341,7 +351,23 @@ Contract-first rule: both sides build against these shapes from day 1. Mani's AP
 | `GET /api/scenarios` | scenario list (8.3.4) | |
 | `GET /api/scenarios/{name}` | `{"scenario": {...}, "conjunctions": <8.3.2 body>, "maneuvers": {"<conjunction id>": <8.3.3 body>}}` | read from `scenarios/output/<name>.json` |
 
-Errors use HTTP status codes and this body: `{"error": {"code": "ASSET_NOT_FOUND", "message": "No TLE for NORAD 99999"}}`.
+Errors use HTTP status codes and this body: `{"error": {"code": "ASSET_NOT_FOUND", "message": "No TLE for NORAD 99999"}}`. Codes:
+
+| Status | Code | When |
+| --- | --- | --- |
+| 404 | `ASSET_NOT_FOUND` | no TLE for `asset_id` |
+| 404 | `CONJUNCTION_NOT_FOUND` | unknown conjunction id (or not in the current screens) |
+| 404 | `SCENARIO_NOT_FOUND` | no `scenarios/output/<name>.json` |
+| 404 / 405 / other | `NOT_FOUND` / `METHOD_NOT_ALLOWED` / `HTTP_ERROR` | unknown path / wrong method / any other HTTP error |
+| 422 | `INVALID_REQUEST` | a query parameter is missing or out of range |
+| 422 | `NO_MANEUVER_NEEDED` | Pc is already at or below `pc_target` |
+| 422 | `NO_FEASIBLE_MANEUVER` | no burn in the search grid meets `pc_target` within the constraints |
+| 503 | `SCREENING_IN_PROGRESS` | a screen for these parameters is running; retry after the `Retry-After` header (seconds) |
+| 503 | `PLANNING_IN_PROGRESS` | the manoeuvre is being planned; retry after `Retry-After` |
+| 503 | `CATALOG_UNAVAILABLE` | no catalog could be downloaded and no cache is usable |
+| 500 | `SCREENING_FAILED` / `PLANNING_FAILED` / `SCENARIO_INVALID` | an internal error; the message says what failed |
+
+The frontend should poll on 503 (`*_IN_PROGRESS`) and show the message for every other code.
 
 ### 8.3 JSON examples
 
@@ -352,7 +378,7 @@ All values below are mock values for shape only.
 ```json
 {
   "source": "mock",
-  "generated_at": "2019-12-10T00:00:00Z",
+  "generated_at": "2019-12-10T00:00:00.000Z",
   "notes": "Mock for shape only. The TLE is an old ISS example (epoch Dec 2019); set the globe clock to generated_at when using it.",
   "count": 1,
   "objects": [
@@ -361,7 +387,7 @@ All values below are mock values for shape only.
       "name": "ISS (ZARYA)",
       "object_type": "PAYLOAD",
       "is_asset": true,
-      "epoch_utc": "2019-12-09T16:38:29Z",
+      "epoch_utc": "2019-12-09T16:38:29.000Z",
       "tle_age_days": 0.31,
       "tle_line1": "1 25544U 98067A   19343.69339541  .00001764  00000-0  38792-4 0  9991",
       "tle_line2": "2 25544  51.6439 211.2001 0007417  17.6667  85.6398 15.50103472202482"
@@ -375,17 +401,17 @@ All values below are mock values for shape only.
 ```json
 {
   "source": "mock",
-  "generated_at": "2026-12-14T12:00:00Z",
+  "generated_at": "2026-12-14T12:00:00.000Z",
   "notes": "Mock for shape only. Object names marked (MOCK) are invented. Encounter-plane numbers are consistent with the Pc values.",
   "asset": { "norad_id": 25544, "name": "ISS (ZARYA)" },
-  "window": { "start_utc": "2026-12-14T12:00:00Z", "days": 7.0 },
+  "window": { "start_utc": "2026-12-14T12:00:00.000Z", "days": 7.0 },
   "degradation": { "age_offset_days": 0.0, "noise_km": 0.0, "drop_fraction": 0.0 },
   "conjunctions": [
     {
       "id": "25544-90001-20261216T043512Z",
       "primary": { "norad_id": 25544, "name": "ISS (ZARYA)", "object_type": "PAYLOAD", "tle_age_days": 0.4 },
       "secondary": { "norad_id": 90001, "name": "COSMOS 2251 DEB (MOCK)", "object_type": "DEBRIS", "tle_age_days": 2.1 },
-      "tca_utc": "2026-12-16T04:35:12Z",
+      "tca_utc": "2026-12-16T04:35:12.456Z",
       "hours_to_tca": 40.6,
       "miss_distance_km": 0.42,
       "relative_speed_kms": 11.3,
@@ -396,20 +422,20 @@ All values below are mock values for shape only.
       "risk_level": "HIGH",
       "confidence": 0.71,
       "encounter_plane": {
-        "miss_x_km": 0.38,
-        "miss_z_km": 0.18,
+        "miss_x_km": 0.42,
+        "miss_z_km": 0.0,
         "sigma_major_km": 1.2,
         "sigma_minor_km": 0.068,
-        "angle_deg": 5.0,
+        "angle_deg": 20.4,
         "hbr_km": 0.02
       },
-      "briefing": "HIGH risk: COSMOS 2251 DEB (MOCK) passes 0.42 km from ISS (ZARYA) at 04:35 UTC on 16 Dec 2026, in 40.6 h. Collision probability 2.4e-4 (about 1 in 4,200), above the 1e-4 threshold. Recommended: 0.042 m/s in-track burn at 10:05 UTC on 15 Dec; probability falls to 3.1e-7."
+      "briefing": "HIGH risk: COSMOS 2251 DEB (MOCK) passes 0.42 km from ISS (ZARYA) at 04:35 UTC on 16 Dec 2026, in 40.6 h. Collision probability 2.4e-4 (about 1 in 4,200), above the 1e-4 threshold. Recommended: 0.042 m/s prograde in-track burn at 10:05 UTC on 15 Dec; probability falls to 3.1e-7."
     },
     {
       "id": "25544-90002-20261218T110000Z",
       "primary": { "norad_id": 25544, "name": "ISS (ZARYA)", "object_type": "PAYLOAD", "tle_age_days": 0.4 },
       "secondary": { "norad_id": 90002, "name": "FENGYUN 1C DEB (MOCK)", "object_type": "DEBRIS", "tle_age_days": 9.2 },
-      "tca_utc": "2026-12-18T11:00:00Z",
+      "tca_utc": "2026-12-18T11:00:00.000Z",
       "hours_to_tca": 95.0,
       "miss_distance_km": 0.25,
       "relative_speed_kms": 14.1,
@@ -420,8 +446,8 @@ All values below are mock values for shape only.
       "risk_level": "MEDIUM",
       "confidence": 0.31,
       "encounter_plane": {
-        "miss_x_km": 0.2,
-        "miss_z_km": 0.15,
+        "miss_x_km": 0.25,
+        "miss_z_km": 0.0,
         "sigma_major_km": 20.0,
         "sigma_minor_km": 3.3,
         "angle_deg": 20.0,
@@ -433,7 +459,7 @@ All values below are mock values for shape only.
       "id": "25544-90003-20261219T221000Z",
       "primary": { "norad_id": 25544, "name": "ISS (ZARYA)", "object_type": "PAYLOAD", "tle_age_days": 0.4 },
       "secondary": { "norad_id": 90003, "name": "SL-16 R/B (MOCK)", "object_type": "ROCKET_BODY", "tle_age_days": 1.2 },
-      "tca_utc": "2026-12-19T22:10:00Z",
+      "tca_utc": "2026-12-19T22:10:00.000Z",
       "hours_to_tca": 130.2,
       "miss_distance_km": 3.9,
       "relative_speed_kms": 7.6,
@@ -455,13 +481,13 @@ All values below are mock values for shape only.
 ```json
 {
   "source": "mock",
-  "generated_at": "2026-12-14T12:00:00Z",
+  "generated_at": "2026-12-14T12:00:00.000Z",
   "notes": "Mock for shape only. Real trajectories have one point every 60 s; these are shortened to 2 points.",
   "conjunction_id": "25544-90001-20261216T043512Z",
   "pc_before": 2.4e-4,
   "pc_target": 1e-6,
   "recommended": {
-    "burn_time_utc": "2026-12-15T10:05:12Z",
+    "burn_time_utc": "2026-12-15T10:05:12.000Z",
     "hours_before_tca": 18.5,
     "direction": "in-track",
     "delta_v_ms": 0.042,
@@ -469,26 +495,26 @@ All values below are mock values for shape only.
     "miss_distance_after_km": 4.6
   },
   "options": [
-    { "burn_time_utc": "2026-12-15T10:05:12Z", "direction": "in-track", "delta_v_ms": 0.01, "pc_after": 1.4e-4, "miss_distance_after_km": 1.3, "meets_target": false },
-    { "burn_time_utc": "2026-12-15T10:05:12Z", "direction": "in-track", "delta_v_ms": 0.02, "pc_after": 2.6e-5, "miss_distance_after_km": 2.4, "meets_target": false },
-    { "burn_time_utc": "2026-12-15T10:05:12Z", "direction": "in-track", "delta_v_ms": 0.03, "pc_after": 3.2e-6, "miss_distance_after_km": 3.3, "meets_target": false },
-    { "burn_time_utc": "2026-12-15T10:05:12Z", "direction": "in-track", "delta_v_ms": 0.042, "pc_after": 3.1e-7, "miss_distance_after_km": 4.6, "meets_target": true },
-    { "burn_time_utc": "2026-12-15T10:05:12Z", "direction": "in-track", "delta_v_ms": 0.06, "pc_after": 4.0e-9, "miss_distance_after_km": 6.6, "meets_target": true },
-    { "burn_time_utc": "2026-12-15T10:05:12Z", "direction": "in-track", "delta_v_ms": 0.1, "pc_after": 2.0e-13, "miss_distance_after_km": 11.0, "meets_target": true }
+    { "burn_time_utc": "2026-12-15T10:05:12.000Z", "direction": "in-track", "delta_v_ms": 0.01, "pc_after": 1.4e-4, "miss_distance_after_km": 1.3, "meets_target": false },
+    { "burn_time_utc": "2026-12-15T10:05:12.000Z", "direction": "in-track", "delta_v_ms": 0.02, "pc_after": 2.6e-5, "miss_distance_after_km": 2.4, "meets_target": false },
+    { "burn_time_utc": "2026-12-15T10:05:12.000Z", "direction": "in-track", "delta_v_ms": 0.03, "pc_after": 3.2e-6, "miss_distance_after_km": 3.3, "meets_target": false },
+    { "burn_time_utc": "2026-12-15T10:05:12.000Z", "direction": "in-track", "delta_v_ms": 0.042, "pc_after": 3.1e-7, "miss_distance_after_km": 4.6, "meets_target": true },
+    { "burn_time_utc": "2026-12-15T10:05:12.000Z", "direction": "in-track", "delta_v_ms": 0.06, "pc_after": 4.0e-9, "miss_distance_after_km": 6.6, "meets_target": true },
+    { "burn_time_utc": "2026-12-15T10:05:12.000Z", "direction": "in-track", "delta_v_ms": 0.1, "pc_after": 2.0e-13, "miss_distance_after_km": 11.0, "meets_target": true }
   ],
-  "return_burn": { "burn_time_utc": "2026-12-16T05:20:12Z", "delta_v_ms": 0.041 },
+  "return_burn": { "burn_time_utc": "2026-12-16T05:20:12.000Z", "delta_v_ms": -0.041 },
   "total_delta_v_ms": 0.083,
   "secondary_conjunctions": [],
   "constraints": { "max_altitude_change_km": 1.0, "altitude_change_km": 0.08, "within_station_keeping": true },
   "trajectory_before": [
-    { "t": "2026-12-15T10:05:12Z", "x_km": 4512.3, "y_km": -3021.8, "z_km": 3876.1 },
-    { "t": "2026-12-15T10:06:12Z", "x_km": 4655.9, "y_km": -2734.2, "z_km": 3990.4 }
+    { "t": "2026-12-15T10:05:12.000Z", "x_km": 4512.3, "y_km": -3021.8, "z_km": 3876.1 },
+    { "t": "2026-12-15T10:06:12.000Z", "x_km": 4655.9, "y_km": -2734.2, "z_km": 3990.4 }
   ],
   "trajectory_after": [
-    { "t": "2026-12-15T10:05:12Z", "x_km": 4512.3, "y_km": -3021.8, "z_km": 3876.1 },
-    { "t": "2026-12-15T10:06:12Z", "x_km": 4655.9, "y_km": -2734.1, "z_km": 3990.5 }
+    { "t": "2026-12-15T10:05:12.000Z", "x_km": 4512.3, "y_km": -3021.8, "z_km": 3876.1 },
+    { "t": "2026-12-15T10:06:12.000Z", "x_km": 4655.9, "y_km": -2734.1, "z_km": 3990.5 }
   ],
-  "briefing": "Recommended: 0.042 m/s in-track burn at 10:05 UTC on 15 Dec, 18.5 h before closest approach. Collision probability falls from 2.4e-4 to 3.1e-7 and the miss distance grows to 4.6 km. No new conjunctions in the 7-day window. Return burn of 0.041 m/s at 05:20 UTC on 16 Dec; total 0.083 m/s."
+  "briefing": "Recommended: 0.042 m/s prograde in-track burn at 10:05 UTC on 15 Dec, 18.5 h before closest approach. Collision probability falls from 2.4e-4 to 3.1e-7 and the miss distance grows to 4.6 km. No new conjunctions in the 7-day window. Return burn of 0.041 m/s at 05:20 UTC on 16 Dec; total 0.083 m/s."
 }
 ```
 
@@ -497,7 +523,7 @@ All values below are mock values for shape only.
 ```json
 {
   "source": "mock",
-  "generated_at": "2026-12-14T12:00:00Z",
+  "generated_at": "2026-12-14T12:00:00.000Z",
   "notes": "Response of GET /api/scenarios. GET /api/scenarios/{name} returns {scenario, conjunctions, maneuvers}: see PROJECT_CONTEXT.md Section 8.3.",
   "scenarios": [
     {
@@ -505,14 +531,14 @@ All values below are mock values for shape only.
       "title": "Iridium 33 / Cosmos 2251 replay",
       "description": "Replays the 10 Feb 2009 collision using the TLEs available in the days before it.",
       "asset_norad_id": 24946,
-      "as_of_utc": "2009-02-08T00:00:00Z"
+      "as_of_utc": "2009-02-08T00:00:00.000Z"
     },
     {
       "name": "deceptive-miss",
       "title": "Small miss, low probability",
       "description": "A 0.25 km miss with old debris data: low Pc and low confidence, so no burn yet.",
       "asset_norad_id": 25544,
-      "as_of_utc": "2026-12-14T12:00:00Z"
+      "as_of_utc": "2026-12-14T12:00:00.000Z"
     }
   ]
 }
@@ -524,11 +550,17 @@ teammate's `scenarios/` and `benchmarks/` code may import only these functions. 
 
 ```python
 from datetime import datetime
-from orbitshield.models import Catalog, Conjunction, ConjunctionList, ManeuverPlan
+from orbitshield.models import Catalog, CatalogObject, Conjunction, ConjunctionList, ManeuverPlan
 
-def load_catalog(source: str = "celestrak", path: str | None = None,
-                 as_of: datetime | None = None) -> Catalog: ...
-    # source: "celestrak" (live, cached) or "file" (a TLE file at `path`, e.g. scenarios/raw/...)
+def load_catalog(source: str = "auto", path: str | None = None,
+                 as_of: datetime | None = None, norad_ids: list[int] | None = None) -> Catalog: ...
+    # source: "auto" (default: Space-Track if credentials are in .env, else CelesTrak; falls back to
+    #   the other source, then to a stale cache, with a note in Catalog.notes),
+    #   "spacetrack" (full on-orbit GP catalog), "celestrak" (active + 3 debris groups),
+    #   "spacetrack_history" (the objects in norad_ids as they stood at as_of, from Space-Track
+    #   gp_history: downloaded once and cached for good; needs norad_ids and as_of),
+    #   or "file" (a TLE file at `path`, e.g. scenarios/raw/...).
+    # as_of: TLEs with epochs after it are ignored; ages are relative to it.
 
 def screen_asset(catalog: Catalog, asset_id: int, start: datetime,
                  days: float = 7.0, report_km: float = 5.0) -> list[Conjunction]: ...
@@ -540,9 +572,18 @@ def assess(conjunction: Conjunction, catalog: Catalog) -> Conjunction: ...
 def plan_maneuver(conjunction: Conjunction, catalog: Catalog,
                   pc_target: float = 1e-6) -> ManeuverPlan: ...
 
-def run_pipeline(asset_id: int, start: datetime, days: float = 7.0,
+def run_pipeline(asset_id: int, start: datetime | None = None, days: float = 7.0,
                  catalog: Catalog | None = None, age_offset_days: float = 0.0,
-                 noise_km: float = 0.0, drop_fraction: float = 0.0) -> ConjunctionList: ...
+                 noise_km: float = 0.0, drop_fraction: float = 0.0,
+                 as_of: datetime | None = None) -> ConjunctionList: ...
+    # as_of: analysis time for historical replays (catalog loaded as it stood then);
+    # start defaults to as_of, else to the catalog's generated_at
+
+def make_synthetic_threat(asset_id: int, tca: datetime, miss_km: float, relative_speed_kms: float,
+                          approach: str = "crossing", catalog: Catalog | None = None) -> CatalogObject: ...
+    # demo debris "SYNTHETIC DEBRIS (DEMO)", NORAD 90000-90999, DEBRIS, TLE built with sgp4init;
+    # meets the asset at tca (within 1 s) with miss_km (within 50 m). approach "crossing"
+    # (v_rel up to ~15 km/s) or "head-on" (v_rel >= ~14.7 km/s). Add it to a catalog copy, then screen.
 ```
 
 ### 8.5 Changing a contract
@@ -771,6 +812,10 @@ Current status). Save this prompt in prompts/ and fill in its Result and INDEX.m
 | 2026-12-14 | Every Claude Code prompt has an ID (M-###/A-###), is saved in prompts/ with its result and listed in prompts/INDEX.md | Traceable history of what was asked and what came out; agreed by Mani and teammate |
 | 2026-12-14 | Default protected asset: Cartosat-3 (NORAD 44804); ISS (25544) kept for testing via `?asset_id=25544` | NORAD ID confirmed in the Space-Track catalog (M-007); the demo story is about an ISRO satellite. Pending teammate's B0.2 sign-off |
 | 2026-12-14 | Output times always carry exactly 3 decimals (`...:52.456Z`); inputs may have 0 or 3 | TCAs are refined to 1 ms; a fixed width is simpler to parse and display. Pending teammate's B0.2 sign-off |
+| 2026-12-15 | Adaptive Monte Carlo: N = clamp(100 / Pc, 1e5, 2e7) samples; `pc_mc` is `null` when Pc < 1e-6 (or for the re-screened secondary conjunctions of a plan) | A fixed 1e5 samples gave 0 hits for Pc ~1e-5; ~100 expected hits gives ~10% statistical error. Pending teammate's B0.2 sign-off |
+| 2026-12-15 | Re-screen rule: a burn is rejected only if it creates a new conjunction with Pc ≥ 1e-4 (the manoeuvre trigger); lower new ones are listed in `secondary_conjunctions` | With TLE sigmas of 20–30 km days ahead, the 1e-6 target rejected every real burn (M-009). A dodge never creates an event that would itself need a burn. Confirmed by Mani (M-010); pending teammate's B0.2 sign-off |
+| 2026-12-15 | Confidence = 1 / (1 + σ_in / σ½), σ_in the combined in-track sigma at TCA, σ½ = √2 × the in-track sigma of a 3-day-old TLE (≈ 9 km): 0.5 when both TLEs are 3 days old at TCA | One scale tied to TLE age that judges can understand; the old scale put almost every event near 0. Pending teammate's B0.2 sign-off |
+| 2026-12-15 | Contract v2 (Section 8): 3-decimal example times, signed Δv, `miss_z_km` always 0 (CARA frame), documented sources, error codes, `as_of` and `make_synthetic_threat` | Matches what the backend has returned since M-009/M-010; no field added, renamed or removed. Proposed by Mani (M-010); pending teammate's B0.2 sign-off |
 
 ---
 
