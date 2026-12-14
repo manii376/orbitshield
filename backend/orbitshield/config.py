@@ -1,0 +1,56 @@
+"""Team defaults (PROJECT_CONTEXT.md Section 5.2).
+
+Change these only by agreement between Mani and Arjun, and record the change in
+PROJECT_CONTEXT.md Section 14. Never hard-code these values anywhere else.
+"""
+
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# .env lives at the repo root (two levels above this package).
+REPO_ROOT = Path(__file__).resolve().parents[2]
+load_dotenv(REPO_ROOT / ".env")
+
+# --- Screening ---
+PREDICTION_WINDOW_DAYS: float = 7.0
+COARSE_STEP_S: float = 60.0  # time step for finding approach minima
+REPORT_THRESHOLD_KM: float = 5.0  # report conjunctions with miss distance <= this
+HARD_BODY_RADIUS_KM: float = 0.02  # combined, 20 m; configurable per object later
+
+# --- Collision probability and maneuver triggers ---
+PC_MANEUVER_TRIGGER: float = 1e-4  # plan a burn when Pc >= this
+PC_MANEUVER_TARGET: float = 1e-6  # a burn must bring Pc_after <= this (100x margin)
+MONTE_CARLO_SAMPLES: int = 100_000
+
+# --- Risk levels ---
+# HIGH: Pc >= 1e-4 · MEDIUM: 1e-6 <= Pc < 1e-4 · LOW: Pc < 1e-6
+# CRITICAL: HIGH and TCA < 24 h · UNASSESSED: Pc not yet computed
+RISK_HIGH_PC: float = 1e-4
+RISK_MEDIUM_PC: float = 1e-6
+RISK_CRITICAL_HOURS: float = 24.0
+
+# --- Risk score (0-100), null when Pc is null ---
+# 100 × (0.7 × clamp((log10(Pc) + 8) / 6) + 0.3 × clamp(1 − hours_to_tca / 168))
+RISK_SCORE_PC_WEIGHT: float = 0.7
+RISK_SCORE_TIME_WEIGHT: float = 0.3
+RISK_SCORE_LOG10_PC_OFFSET: float = 8.0
+RISK_SCORE_LOG10_PC_SPAN: float = 6.0
+RISK_SCORE_HORIZON_HOURS: float = 168.0
+
+# --- Maneuver search ---
+DELTA_V_MIN_MS: float = 0.005
+DELTA_V_MAX_MS: float = 1.0
+BURN_SEARCH_START_HOURS_BEFORE_TCA: float = 48.0
+BURN_SEARCH_END_ORBITS_BEFORE_TCA: float = 1.0
+BURN_SEARCH_STEP_ORBITS: float = 0.25
+MAX_ALTITUDE_CHANGE_KM: float = 1.0  # proxy for staying in the station-keeping box
+
+# --- Data ---
+DATA_REFRESH_HOURS: float = 2.0  # refresh CelesTrak at most this often; be polite
+DATA_CACHE_DIR: Path = REPO_ROOT / os.getenv("DATA_CACHE_DIR", "data/cache")
+
+# --- Protected asset ---
+# PLACEHOLDER: ISS (25544) during development; Cartosat-3 NORAD ID still to confirm on CelesTrak.
+ASSET_NORAD_ID: int = int(os.getenv("ASSET_NORAD_ID", "25544"))
