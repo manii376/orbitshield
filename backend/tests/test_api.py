@@ -325,9 +325,31 @@ def test_run_screen_indexes_conjunctions(monkeypatch):
     monkeypatch.setattr(main, "conjunction_index", {})
     monkeypatch.setattr(main.screen, "conjunction_list", lambda catalog, *a: (lst, None, catalog))
     monkeypatch.setattr(main, "assess_all", lambda result, catalog: result)
+    queued = []
+    monkeypatch.setattr(main, "preplan", lambda result, catalog: queued.append(result))
     catalog = Catalog.model_validate(example("catalog"))
     main.run_screen(catalog, 25544, 7.0, 5.0)
     assert {k: v[1] for k, v in main.conjunction_index.items()} == {c.id: catalog for c in lst.conjunctions}
+    assert queued == [lst]
+    main.run_screen(catalog, 25544, 7.0, 5.0, (1.0, 0.0, 0.0))  # degraded: neither indexed nor pre-planned
+    assert queued == [lst]
+
+
+def test_preplan_queues_top_events_above_target(monkeypatch):
+    monkeypatch.setattr(main, "plans", main._Plans())
+    calls = []
+    monkeypatch.setattr(main, "run_plan", lambda c, cat, target: calls.append((c.id, target)))
+    base = example_list().conjunctions[0]
+    pcs = [3e-4, 5e-7, 2e-5, None, 1e-6, 8e-5, 4e-6]
+    lst = example_list().model_copy(update={"conjunctions": [
+        base.model_copy(update={"id": f"c{i}", "pc": pc}) for i, pc in enumerate(pcs)]})
+    ids = main.preplan(lst, "CATALOG")
+    assert ids == ["c0", "c5", "c2"]  # highest Pc first, only Pc > 1e-6
+    for job in list(main.plans.jobs.values()):
+        job.result(timeout=5)
+    assert sorted(calls) == [("c0", 1e-6), ("c2", 1e-6), ("c5", 1e-6)]
+    main.preplan(lst, "CATALOG")  # already planned: nothing new
+    assert len(calls) == 3
 
 
 # --- scenarios from scenarios/output/ (M4.4) ---

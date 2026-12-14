@@ -166,7 +166,21 @@ def run_screen(catalog: Catalog, asset_id: int, days: float, report_km: float,
     result = assess_all(result, degraded)
     if degradation == (0.0, 0.0, 0.0):  # plans are for the real data; a degraded id would shadow a clean one
         conjunction_index.update({c.id: (c, degraded) for c in result.conjunctions})
+        preplan(result, degraded)
     return result
+
+
+PREPLAN_TOP = 3  # after each clean screen, plan the highest-Pc events in the background (M5.3)
+
+
+def preplan(result: ConjunctionList, catalog: Catalog) -> list[str]:
+    """Queue manoeuvre plans (default pc_target) for the PREPLAN_TOP events with the highest Pc above the
+    target, so the first /maneuver request for them is usually answered from the cache. Returns their ids."""
+    target = config.PC_MANEUVER_TARGET
+    top = sorted((c for c in result.conjunctions if c.pc is not None and c.pc > target), key=lambda c: -c.pc)
+    for c in top[:PREPLAN_TOP]:
+        plans.submit(c, catalog, target)
+    return [c.id for c in top[:PREPLAN_TOP]]
 
 
 class _Screens:
@@ -270,14 +284,20 @@ class _Plans:
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="plan")
         self.jobs: dict[tuple, Future] = {}
 
-    def get(self, conjunction, catalog: Catalog, pc_target: float) -> ManeuverPlan | None:
-        """The plan, or None while it is still being computed. Raises NoFeasibleManeuver (cached, it is
-        deterministic) or PlanningFailed (not cached: the next request retries)."""
+    def submit(self, conjunction, catalog: Catalog, pc_target: float) -> Future:
+        """Start planning (if not already started or done) and return the job."""
         key = (conjunction.id, pc_target)
         with self.lock:
             job = self.jobs.get(key)
             if job is None:
                 job = self.jobs[key] = self.pool.submit(run_plan, conjunction, catalog, pc_target)
+            return job
+
+    def get(self, conjunction, catalog: Catalog, pc_target: float) -> ManeuverPlan | None:
+        """The plan, or None while it is still being computed. Raises NoFeasibleManeuver (cached, it is
+        deterministic) or PlanningFailed (not cached: the next request retries)."""
+        key = (conjunction.id, pc_target)
+        job = self.submit(conjunction, catalog, pc_target)
         try:
             return job.result(timeout=PLAN_WAIT_S)
         except TimeoutError:

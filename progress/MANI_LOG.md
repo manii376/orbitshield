@@ -93,6 +93,49 @@
 
 ## Log entries (newest first)
 
+### 2026-12-15 · Phase 5 · M5.3 Performance and caching (prompt M-010)
+
+**Task:** Full Cartosat-3 7-day screen < 30 s, a manoeuvre plan < 10 s, identical results; pre-plan the top events after each screen.
+**What was done:**
+- Profiled the serial screen: 60.8 s = SGP4 propagation 35.3 s + search 22.6 s + refinement 1.9 s, all inside the per-chunk loop.
+- **Parallel screening** (`screening/workers.py`, new): chunks of candidates go to a pool of persistent worker processes.
+  - SGP4's C extension holds the GIL, so threads gave no gain (measured 1.14 s vs 1.08 s).
+  - Workers are started as `python -m orbitshield.screening.workers` and fed over pipes. Unlike multiprocessing's spawn, this never re-imports the caller's main script, so scripts using the engine need no `if __name__ == "__main__":` guard.
+  - `screen_chunk` is a pure function; the serial path calls the same function. If a worker fails, the remaining chunks run in-process.
+  - `config.SCREEN_WORKERS` = min(6, cores − 1) (env override); `SCREEN_CHUNK_OBJECTS` 250 → 100 (~150 MB peak per worker; the machine had ~2.7 GB free).
+- **Planner:**
+  - The two-body + J2 right-hand side was rewritten with fewer temporary arrays: same formula, differences at 2.6e-16 relative.
+  - `secondary_conjunctions` reuse the assessment already made for the new-conjunction check, instead of a second pass with Monte Carlo.
+- **Pre-planning (API):** after each clean screen, the 3 events with the highest Pc above 1e-6 are queued on the planner worker (default pc_target), so their first `/maneuver` request is usually a cache hit. New `_Plans.submit`.
+**Outputs (same catalog and window for every row, 12,834 candidates, 14 events):**
+
+| | Before | After |
+| --- | --- | --- |
+| 7-day screen | 60.8 s (1 process) | 18.5 s (6 workers, incl. pool start), 16.7 s (pool warm) |
+| Screen + assessment (`run_pipeline`) | ~67 s | 18.2 s |
+| Plan OBJECT B (100652, Pc 3.8e-5) | 12.5 s | 4.2 s |
+| Plan OBJECT D (59808, Pc 2.8e-5) | n/a | 6.5 s |
+| Plan CZ-4C DEB (37567, Pc 1.3e-5) | 13.6 s | 8.1 s |
+
+- Serial and parallel screens give identical Conjunction lists (`model_dump` equal, 14 events).
+- Plans:
+  - OBJECT B: +0.110 m/s in-track, Pc after 6.1e-7.
+  - OBJECT D: +0.088 m/s in-track, Pc after 8.4e-7.
+  - CZ-4C: −0.057 m/s (retrograde) in-track, Pc after 9.6e-7, miss after 14.5 km, total 0.113 m/s.
+**Files changed:** `backend/orbitshield/screening/workers.py` (new), `screening/screen.py`, `maneuver/delta.py`, `maneuver/planner.py`, `api/main.py`, `config.py`. Tests: `test_screening.py`, `test_api.py`.
+**Tests / results:** `pytest backend/tests`: 202 passed (199 before).
+- Parallel screen identical to serial: events and every near-cache array.
+- A worker failure falls back to serial.
+- Pre-planning queues the top 3 above target in Pc order, never twice; degraded screens are neither indexed nor pre-planned.
+**Decisions:**
+- Subprocess workers over pipes instead of `multiprocessing`, so engine users need no main guard. No numba: the RHS rewrite was enough and adds no dependency (nothing added to requirements).
+- `pc_mc` is null on `secondary_conjunctions` (Foster only, validated against CARA). Monte Carlo still runs on every screened event with Pc ≥ 1e-6.
+**Placeholders / assumptions:** `PREPLAN_TOP = 3`; 6 workers by default (memory, not cores, is the limit on this machine).
+**Issues:** the first screen after a server start pays ~2 s of worker start-up. The worker pool uses ~1.5 GB while a screen runs.
+**Next:** M5.4.
+
+---
+
 ### 2026-12-15 · Phase 5 · M5.1 Robustness (prompt M-010)
 
 **Task:** Make the degradation parameters real; handle bad inputs; robustness table for the pitch.
