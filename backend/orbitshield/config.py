@@ -50,6 +50,7 @@ MAX_ALTITUDE_CHANGE_KM: float = 1.0  # proxy for staying in the station-keeping 
 # --- Data ---
 DATA_REFRESH_HOURS: float = 2.0  # refresh CelesTrak at most this often; be polite
 DATA_CACHE_DIR: Path = REPO_ROOT / os.getenv("DATA_CACHE_DIR", "data/cache")
+STALE_TLE_DAYS: float = 30.0  # TLEs older than this are kept but counted as stale (decayed/lost objects)
 
 # --- Protected asset ---
 # PLACEHOLDER: ISS (25544) during development; Cartosat-3 NORAD ID still to confirm on CelesTrak.

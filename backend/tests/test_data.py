@@ -125,7 +125,7 @@ def test_engine_rejects_bad_arguments():
     with pytest.raises(ValueError):
         engine.load_catalog(source="file")
     with pytest.raises(ValueError):
-        engine.load_catalog(source="spacetrack")
+        engine.load_catalog(source="no-such-source")
 
 
 # --- CelesTrak cache (fake clock and downloader) ---

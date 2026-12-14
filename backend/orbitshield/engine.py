@@ -4,25 +4,42 @@ This is the ONLY module Arjun's code (scenarios/, benchmarks/) may import.
 Signatures are part of the contract; change them only through Section 8.5.
 """
 
+import logging
 from datetime import datetime
 
-from orbitshield.data import celestrak, tle
+from orbitshield.data import celestrak, spacetrack, tle
 from orbitshield.models import Catalog, Conjunction, ConjunctionList, ManeuverPlan
 
+log = logging.getLogger(__name__)
 
-def load_catalog(source: str = "celestrak", path: str | None = None,
+
+def load_catalog(source: str = "auto", path: str | None = None,
                  as_of: datetime | None = None) -> Catalog:
-    """Load the object catalog (TLEs). source: "celestrak" (live, cached) or "file" (TLE file at `path`).
+    """Load the object catalog (TLEs).
 
+    source: "auto" (default: Space-Track if credentials are in .env, otherwise CelesTrak),
+    "spacetrack" (full on-orbit catalog), "celestrak" (active + 3 debris groups), or
+    "file" (TLE file at `path`). Live sources are cached for config.DATA_REFRESH_HOURS.
     as_of: reference time for TLE ages; TLEs with epochs after it are ignored (historical replays).
     """
+    if source == "auto":
+        if not spacetrack.has_credentials():
+            log.warning("No Space-Track credentials in .env; using the CelesTrak groups")
+            return celestrak.load_catalog(as_of=as_of)
+        try:
+            return spacetrack.load_catalog(as_of=as_of)
+        except RuntimeError as exc:
+            log.warning("Space-Track unavailable (%s); using the CelesTrak groups", exc)
+            return celestrak.load_catalog(as_of=as_of)
+    if source == "spacetrack":
+        return spacetrack.load_catalog(as_of=as_of)
     if source == "celestrak":
         return celestrak.load_catalog(as_of=as_of)
     if source == "file":
         if path is None:
             raise ValueError('source="file" needs a path')
         return tle.load_file(path, as_of=as_of)
-    raise ValueError(f'unknown source {source!r}: use "celestrak" or "file"')
+    raise ValueError(f'unknown source {source!r}: use "auto", "spacetrack", "celestrak" or "file"')
 
 
 def screen_asset(catalog: Catalog, asset_id: int, start: datetime,
