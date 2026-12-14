@@ -13,15 +13,40 @@ OrbitShield protects a chosen satellite: it predicts close approaches days ahead
 
 ## Run it
 
-```bash
-python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-pip install -e backend
-cp .env.example .env               # then fill in your own values
-uvicorn orbitshield.api.main:app --reload --port 8000
-python -m http.server 5500         # then open http://localhost:5500/frontend/
-```
+1. **Python environment** (Python 3.11+, once):
+
+   ```bash
+   python -m venv .venv
+   source .venv/bin/activate          # Windows: .venv\Scripts\activate
+   pip install -r requirements.txt
+   pip install -e backend
+   ```
+
+2. **`.env` keys:** `cp .env.example .env`, then fill in your own values. Never commit `.env`.
+   - `SPACETRACK_USER`, `SPACETRACK_PASSWORD`: your own free [Space-Track.org](https://www.space-track.org) account, for the full catalog. Without them the backend uses CelesTrak's groups.
+   - `ASSET_NORAD_ID`: the protected satellite (default 44804, Cartosat-3; 25544 for the ISS).
+   - Optional: `OFFLINE=1` (see step 5) and `SCREEN_WORKERS` (parallel screening processes; default: CPU count − 1, at most 6).
+
+3. **Start the API server:**
+
+   ```bash
+   uvicorn orbitshield.api.main:app --port 8000
+   ```
+
+   The first catalog download and 7-day screen take about 20–60 s. Until then `/api/conjunctions` answers 503 `SCREENING_IN_PROGRESS`; retry after the `Retry-After` header.
+
+4. **API docs:** open <http://localhost:8000/docs> (interactive) for every endpoint. The frontend: `python -m http.server 5500`, then <http://localhost:5500/frontend/>.
+
+5. **Offline mode** (demo without network):
+
+   ```bash
+   python -m orbitshield.data.snapshot   # once, online: saves data/snapshot/catalog.json
+   ```
+
+   Then set `OFFLINE=1` in `.env` and restart the server. It uses the snapshot, never downloads, and screens from the snapshot's time.
+   - `data/snapshot/` gets its own `.gitignore`. **Never commit or share it:** Space-Track's user agreement does not allow redistributing its data. Each person takes their own snapshot.
+
+Tests: `pytest backend/tests`.
 
 ## Team
 

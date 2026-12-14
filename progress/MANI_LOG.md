@@ -93,6 +93,59 @@
 
 ## Log entries (newest first)
 
+### 2026-12-15 · Phase 6 · M6.1 prep: offline snapshot and README run section (prompt M-010)
+
+**Task:** A catalog snapshot for offline demos, `OFFLINE=1`, and the README "Run it" section.
+**What was done:**
+- `python -m orbitshield.data.snapshot` (new `data/snapshot.py`): loads the catalog as the API does (source "auto"), then writes `data/snapshot/catalog.json` (contract JSON) atomically, plus `data/snapshot/.gitignore` containing `*`.
+- **Redistribution:** Space-Track's user agreement does not allow redistributing its data. The snapshot is for our own laptops: never commit or share it; each person takes their own.
+- `OFFLINE=1` in `.env` (`config.OFFLINE`):
+  - `engine.load_catalog()` ("auto", what the API uses) returns the snapshot and never downloads; a note in `notes` gives the snapshot time.
+  - `"spacetrack_history"` uses its cache only; an uncached range raises instead of downloading.
+  - No snapshot → 503 `CATALOG_UNAVAILABLE`, with the command to run in the message.
+- README "Run it" only: venv, `.env` keys (Space-Track, `ASSET_NORAD_ID`, optional `OFFLINE`/`SCREEN_WORKERS`), server, `/docs`, offline mode, tests.
+**Outputs:**
+- Real snapshot: 32,674 objects (Space-Track, generated 2026-12-14 20:24 UTC), 10.1 MB. Loads offline in 2.3 s.
+- `git status` does not show it.
+**Files changed:** `backend/orbitshield/data/snapshot.py` (new), `config.py`, `engine.py`, `backend/tests/test_offline.py` (new), `README.md` (Run it section only, as the prompt allowed).
+**Tests / results:** `pytest backend/tests`: 218 passed (+5).
+- Snapshot round trip and `.gitignore`.
+- `OFFLINE=1`: the engine and `/api/catalog` serve the snapshot with every download patched to fail; history is cache-only; no snapshot gives 503.
+**Decisions:**
+- `.gitignore` is shared, so the script writes its own `data/snapshot/.gitignore` instead of editing the root one.
+- Offline ignores `as_of` for "auto" (`shortcut:` comment in engine.py); historical replays use the cached gp_history.
+- Screens start at the snapshot's `generated_at` (the API already uses the catalog time), so the demo shows the same events every time.
+- `OFFLINE` is not added to `.env.example` (shared file): it is documented in the README. Adding it is a small `[shared]` change for B0.2.
+**Placeholders / assumptions:** none.
+**Issues:** none.
+**Next:** morning report; Arjun's B0.2 sign-off on PR #16.
+
+---
+
+### 2026-12-15 · Phase 5 · [shared] Contract v2 proposal (prompt M-010)
+
+**Task:** Propose contract v2 as an unmerged `[shared]` PR for Arjun's B0.2 sign-off.
+**Contract change proposal (Section 8.5 step 1):** branch `shared/contract-v2`, PR #16 (https://github.com/manii376/orbitshield/pull/16), **not merged**. No field added, renamed or removed. Changes:
+1. Example times with 3 decimals (all outputs already had them).
+2. Signed `delta_v_ms` (+ prograde/outward/normal); the return burn has the opposite sign; total = sum of magnitudes. The maneuver example's return burn is now −0.041.
+3. `miss_z_km` always 0 (CARA frame). The examples are now miss_x = miss distance, miss_z = 0; example 1's ellipse angle moved 5.0° → 20.4° so its Pc stays 2.4e-4.
+4. `load_catalog` default `"auto"`, sources `"spacetrack"` and `"spacetrack_history"` (+ `norad_ids`); `run_pipeline(as_of=...)`, `start` optional; `make_synthetic_threat`.
+5. A full error-code table (Section 8.2), incl. `SCREENING_IN_PROGRESS`, `PLANNING_IN_PROGRESS`, `NO_MANEUVER_NEEDED`, `NO_FEASIBLE_MANEUVER`; `models.ErrorCode` enum.
+6. Section 14 rows: adaptive Monte Carlo, the re-screen rule, the confidence scale, contract v2.
+
+Who is affected: Arjun's MOCK mode (it reads the examples): the negative return burn and `miss_z_km` 0.
+**Files changed (on the PR branch only):** `PROJECT_CONTEXT.md` (Sections 8 and 14, contents line), `contracts/examples/*.json`, `backend/orbitshield/models.py`, `backend/tests/test_pc.py`, `backend/tests/test_contracts.py`.
+**Tests / results:** `pytest backend/tests` on the branch: 215 passed.
+- New tests: the v2 example rules (miss_z 0, opposite Δv signs, total = sum of magnitudes) and every API error code in `ErrorCode`.
+**Decisions:**
+- This log entry is on main, not on the PR branch, so the unmerged branch doesn't conflict with later log edits.
+- The doc's JSON copies were checked to equal the example files.
+**Placeholders / assumptions:** none.
+**Issues:** needs Arjun's sign-off; merge only after it.
+**Next:** M6.1 prep.
+
+---
+
 ### 2026-12-15 · Phase 5 · M5.5 Synthetic threat generator (prompt M-010)
 
 **Task:** `engine.make_synthetic_threat(...)`: a demo debris object, built with `sgp4init`, that meets the asset as asked.
