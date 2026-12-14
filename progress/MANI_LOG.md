@@ -11,11 +11,11 @@
 *(Overwrite this block at every update.)*
 
 - **Last updated:** 2026-12-14
-- **Phase:** 0 (setup and contracts)
-- **Working on:** M1.2 propagation done; M1.3 live `/api/catalog` next
-- **Branch:** mani/M1.2-propagation (merged)
+- **Phase:** 1 done (data, propagation, live catalog), Phase 2 next
+- **Working on:** M1.1b, M1.2 and M1.3 done (prompt M-005)
+- **Branch:** mani/M1.3-live-catalog (merged)
 - **Blocked by:** nothing
-- **Next up:** M1.3 live `/api/catalog` · M2.1 altitude-band prefilter · B0.2 sign off contracts v1
+- **Next up:** M2.1 altitude-band prefilter · M2.2 range-minima finder · B0.2 sign off contracts v1 (incl. the `load_catalog` default proposal)
 - **Contracts v1 signed off:** not yet (do this in B0.2)
 
 ## Requests for teammate
@@ -30,10 +30,40 @@
 - The starter kit (PROJECT_CONTEXT.md, CLAUDE.md, both logs, contracts/examples) is ready. I will create the repo (M0.1) and add you as a collaborator.
 - Build the frontend against `contracts/examples/*.json` in MOCK mode; you don't need to wait for my API.
 - Until each module is real, my endpoints will return those same example files (M0.3), so switching to LIVE mode early is safe.
+- /api/catalog is live (M1.3): switch the globe to LIVE mode; ~32,655 objects; use ?mock=true for the old example.
 
 ---
 
 ## Log entries (newest first)
+
+### 2026-12-14 · Phase 1 · M1.3 Live /api/catalog (prompt M-005)
+
+**Task:** `/api/catalog` returns the real catalog in the Section 8.3.1 shape, with gzip and an in-memory cache, and keeps a `?mock=true` option.
+**What was done:**
+- `/api/catalog` calls `engine.load_catalog()` (Space-Track by default) and returns `source: "live"`.
+- `asset_id` (default `config.ASSET_NORAD_ID`) is the object flagged `is_asset: true`; an unknown ID returns 404 `ASSET_NOT_FOUND` ("No TLE for NORAD …", as in Section 8.2).
+- If no data and no cache exist, it returns 503 `CATALOG_UNAVAILABLE`.
+- `?mock=true` returns `contracts/examples/catalog.json` without touching the engine.
+- In-memory cache: the catalog and its serialised JSON per asset are kept until `DATA_REFRESH_HOURS` (2 h) have passed, then reloaded. A lock means only one request loads at a time.
+- `GZipMiddleware` (minimum 1 kB, level 5).
+- The other endpoints are still mock (M2.4, M4.4).
+
+**Outputs:** real check with uvicorn on localhost:
+- 32,655 objects, ISS 25544 flagged as the only asset.
+- Response size: 10.0 MB raw, 2.39 MB gzipped.
+- Time: first call 2.0 s (load + serialise); cached 0.24 s raw, 0.63 s gzipped (compression runs on each request).
+- `?mock=true` returns the 510-byte example; `asset_id=99999` returns 404.
+
+**Files changed:** `backend/orbitshield/api/main.py`, `backend/tests/test_api.py`, `progress/MANI_LOG.md`
+**Tests / results:** `pytest backend/tests`: 77 passed (7 new). The new tests use a mocked engine and a fake clock. They cover shape validation, the asset flag (default and other asset), 404 for an unknown asset, `?mock=true`, caching and the 2 h reload, the gzip header, and the 503.
+**Decisions:** none new.
+**Placeholders / assumptions:**
+- The in-memory cache expires 2 h after loading, not exactly when the cache file refreshes; the gap is at most 2 h.
+- `tle_age_days` is relative to load time.
+**Issues:** none.
+**Next:** M2.1.
+
+---
 
 ### 2026-12-14 · Phase 1 · M1.2 Propagation (prompt M-005)
 
