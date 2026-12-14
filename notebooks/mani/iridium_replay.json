@@ -1,0 +1,247 @@
+{
+ "collision_utc": "2009-02-10T16:56:00+00:00",
+ "asset": 24946,
+ "secondary": 22675,
+ "runs": [
+  {
+   "label": "T-3d",
+   "as_of": "2009-02-07T16:56:00+00:00",
+   "notes": "Space-Track gp_history for NORAD 22675, 24946 as of 2009-02-07 16:56:00Z: latest element set per object with epoch <= as_of (44 sets cached, 0 malformed). Downloaded 1 new epoch range(s) this call.",
+   "tle_epochs": {
+    "22675": "2009-02-07T02:55:11+00:00",
+    "24946": "2009-02-07T11:34:16+00:00"
+   },
+   "tle_names": {
+    "22675": "COSMOS 2251",
+    "24946": "IRIDIUM 33"
+   },
+   "tle_age_at_as_of_days": {
+    "22675": 0.584,
+    "24946": 0.223
+   },
+   "events_in_window": [
+    [
+     "2009-02-10T16:55:59.893000+00:00",
+     0.6881,
+     0.000659295462745873
+    ]
+   ],
+   "tca_utc": "2009-02-10T16:55:59.893000+00:00",
+   "tca_minus_actual_s": -0.107,
+   "miss_km": 0.6881,
+   "rel_speed_kms": 11.6471,
+   "pc": 0.000659295462745873,
+   "pc_mc": 0.0008438985475714842,
+   "risk_level": "HIGH",
+   "risk_score": 73,
+   "confidence": 0.895,
+   "hours_to_tca": 72.0,
+   "encounter_plane": {
+    "miss_x_km": 0.6881,
+    "miss_z_km": -0.0,
+    "sigma_major_km": 0.6923,
+    "sigma_minor_km": 0.2484,
+    "angle_deg": 8.51,
+    "hbr_km": 0.02
+   },
+   "briefing": "HIGH risk: COSMOS 2251 passes 0.69 km from IRIDIUM 33 at 16:55 UTC on 10 Feb 2009, in 72.0 h. Collision probability 6.6e-4 (about 1 in 1,500), above the 1.0e-4 threshold. Burn recommended: open the manoeuvre planner.",
+   "plan": {
+    "burn_time_utc": "2009-02-08T17:46:11.985000+00:00",
+    "hours_before_tca": 47.163,
+    "direction": "in-track",
+    "delta_v_ms": -0.0062,
+    "pc_after": 6.866331616299686e-07,
+    "miss_after_km": 2.6579,
+    "return_burn": {
+     "burn_time_utc": "2009-02-10T17:46:11.985Z",
+     "delta_v_ms": 0.0063
+    },
+    "total_delta_v_ms": 0.0125,
+    "altitude_change_km": 0.0238,
+    "secondary_conjunctions": 0,
+    "briefing": "Recommended: 0.00624 m/s retrograde in-track burn at 17:46 UTC on 8 Feb, 47.2 h before closest approach. Collision probability falls from 6.6e-4 to 6.9e-7 and the miss distance grows to 2.7 km. No other close approaches in the 3.25-day window after the burn. Altitude changes by up to 0.02 km (within the 1 km station-keeping limit). Return burn of 0.00628 m/s at 17:46 UTC on 10 Feb; total 0.0125 m/s.",
+    "seconds": 1.5
+   }
+  },
+  {
+   "label": "T-2d",
+   "as_of": "2009-02-08T16:56:00+00:00",
+   "notes": "Space-Track gp_history for NORAD 22675, 24946 as of 2009-02-08 16:56:00Z: latest element set per object with epoch <= as_of (48 sets cached, 0 malformed). Downloaded 1 new epoch range(s) this call.",
+   "tle_epochs": {
+    "22675": "2009-02-08T12:28:23+00:00",
+    "24946": "2009-02-08T16:02:11+00:00"
+   },
+   "tle_names": {
+    "22675": "COSMOS 2251",
+    "24946": "IRIDIUM 33"
+   },
+   "tle_age_at_as_of_days": {
+    "22675": 0.186,
+    "24946": 0.037
+   },
+   "events_in_window": [
+    [
+     "2009-02-10T16:55:59.774000+00:00",
+     1.039,
+     4.488396967162644e-05
+    ]
+   ],
+   "tca_utc": "2009-02-10T16:55:59.774000+00:00",
+   "tca_minus_actual_s": -0.226,
+   "miss_km": 1.039,
+   "rel_speed_kms": 11.6472,
+   "pc": 4.488396967162644e-05,
+   "pc_mc": 4.802586754016892e-05,
+   "risk_level": "MEDIUM",
+   "risk_score": 64,
+   "confidence": 0.945,
+   "hours_to_tca": 48.0,
+   "encounter_plane": {
+    "miss_x_km": 1.039,
+    "miss_z_km": -0.0,
+    "sigma_major_km": 0.3514,
+    "sigma_minor_km": 0.1552,
+    "angle_deg": 2.43,
+    "hbr_km": 0.02
+   },
+   "briefing": "MEDIUM risk: COSMOS 2251 passes 1.04 km from IRIDIUM 33 at 16:55 UTC on 10 Feb 2009, in 48.0 h. Collision probability 4.5e-5 (about 1 in 22,000). Monitor; an optional burn is available.",
+   "plan": {
+    "burn_time_utc": "2009-02-09T11:45:32.040000+00:00",
+    "hours_before_tca": 29.174,
+    "direction": "in-track",
+    "delta_v_ms": -0.005,
+    "pc_after": 2.5301153586267457e-10,
+    "miss_after_km": 2.0178,
+    "return_burn": {
+     "burn_time_utc": "2009-02-10T17:46:11.865Z",
+     "delta_v_ms": 0.005
+    },
+    "total_delta_v_ms": 0.01,
+    "altitude_change_km": 0.0204,
+    "secondary_conjunctions": 0,
+    "briefing": "Recommended: 0.005 m/s retrograde in-track burn at 11:45 UTC on 9 Feb, 29.2 h before closest approach. Collision probability falls from 4.5e-5 to 2.5e-10 and the miss distance grows to 2.0 km. No other close approaches in the 2.25-day window after the burn. Altitude changes by up to 0.02 km (within the 1 km station-keeping limit). Return burn of 0.005 m/s at 17:46 UTC on 10 Feb; total 0.01 m/s.",
+    "seconds": 1.0
+   }
+  },
+  {
+   "label": "T-1d",
+   "as_of": "2009-02-09T16:56:00+00:00",
+   "notes": "Space-Track gp_history for NORAD 22675, 24946 as of 2009-02-09 16:56:00Z: latest element set per object with epoch <= as_of (51 sets cached, 0 malformed). Downloaded 1 new epoch range(s) this call.",
+   "tle_epochs": {
+    "22675": "2009-02-09T11:57:37+00:00",
+    "24946": "2009-02-09T08:46:51+00:00"
+   },
+   "tle_names": {
+    "22675": "COSMOS 2251",
+    "24946": "IRIDIUM 33"
+   },
+   "tle_age_at_as_of_days": {
+    "22675": 0.207,
+    "24946": 0.34
+   },
+   "events_in_window": [
+    [
+     "2009-02-10T16:55:59.806000+00:00",
+     0.5839,
+     0.00012392227431888176
+    ]
+   ],
+   "tca_utc": "2009-02-10T16:55:59.806000+00:00",
+   "tca_minus_actual_s": -0.194,
+   "miss_km": 0.5839,
+   "rel_speed_kms": 11.6473,
+   "pc": 0.00012392227431888176,
+   "pc_mc": 0.00013631457438252595,
+   "risk_level": "HIGH",
+   "risk_score": 73,
+   "confidence": 0.969,
+   "hours_to_tca": 24.0,
+   "encounter_plane": {
+    "miss_x_km": 0.5839,
+    "miss_z_km": -0.0,
+    "sigma_major_km": 0.1971,
+    "sigma_minor_km": 0.0956,
+    "angle_deg": 3.97,
+    "hbr_km": 0.02
+   },
+   "briefing": "HIGH risk: COSMOS 2251 passes 0.58 km from IRIDIUM 33 at 16:55 UTC on 10 Feb 2009, in 24.0 h. Collision probability 1.2e-4 (about 1 in 8,100), above the 1.0e-4 threshold. Burn recommended: open the manoeuvre planner.",
+   "plan": {
+    "burn_time_utc": "2009-02-10T07:59:37.638000+00:00",
+    "hours_before_tca": 8.939,
+    "direction": "in-track",
+    "delta_v_ms": -0.005,
+    "pc_after": 5.579242694370887e-07,
+    "miss_after_km": 0.8747,
+    "return_burn": {
+     "burn_time_utc": "2009-02-10T17:46:11.897Z",
+     "delta_v_ms": 0.005
+    },
+    "total_delta_v_ms": 0.01,
+    "altitude_change_km": 0.0191,
+    "secondary_conjunctions": 0,
+    "briefing": "Recommended: 0.005 m/s retrograde in-track burn at 07:59 UTC on 10 Feb, 8.9 h before closest approach. Collision probability falls from 1.2e-4 to 5.6e-7 and the miss distance grows to 0.9 km. No other close approaches in the 1.25-day window after the burn. Altitude changes by up to 0.02 km (within the 1 km station-keeping limit). Return burn of 0.00501 m/s at 17:46 UTC on 10 Feb; total 0.01 m/s.",
+    "seconds": 0.5
+   }
+  },
+  {
+   "label": "T-12h",
+   "as_of": "2009-02-10T04:56:00+00:00",
+   "notes": "Space-Track gp_history for NORAD 22675, 24946 as of 2009-02-10 04:56:00Z: latest element set per object with epoch <= as_of (55 sets cached, 0 malformed). Downloaded 1 new epoch range(s) this call.",
+   "tle_epochs": {
+    "22675": "2009-02-09T11:57:37+00:00",
+    "24946": "2009-02-09T18:49:39+00:00"
+   },
+   "tle_names": {
+    "22675": "COSMOS 2251",
+    "24946": "IRIDIUM 33"
+   },
+   "tle_age_at_as_of_days": {
+    "22675": 0.707,
+    "24946": 0.421
+   },
+   "events_in_window": [
+    [
+     "2009-02-10T16:55:59.796000+00:00",
+     0.698,
+     2.4935758899464367e-06
+    ]
+   ],
+   "tca_utc": "2009-02-10T16:55:59.796000+00:00",
+   "tca_minus_actual_s": -0.204,
+   "miss_km": 0.698,
+   "rel_speed_kms": 11.6472,
+   "pc": 2.4935758899464367e-06,
+   "pc_mc": 2.6e-06,
+   "risk_level": "MEDIUM",
+   "risk_score": 56,
+   "confidence": 0.973,
+   "hours_to_tca": 12.0,
+   "encounter_plane": {
+    "miss_x_km": 0.698,
+    "miss_z_km": 0.0,
+    "sigma_major_km": 0.1679,
+    "sigma_minor_km": 0.0813,
+    "angle_deg": 2.62,
+    "hbr_km": 0.02
+   },
+   "briefing": "MEDIUM risk: COSMOS 2251 passes 0.70 km from IRIDIUM 33 at 16:55 UTC on 10 Feb 2009, in 12.0 h. Collision probability 2.5e-6 (about 1 in 400,000). Monitor; an optional burn is available.",
+   "plan": {
+    "burn_time_utc": "2009-02-10T14:33:19.041000+00:00",
+    "hours_before_tca": 2.378,
+    "direction": "in-track",
+    "delta_v_ms": -0.005,
+    "pc_after": 3.8271838172481735e-07,
+    "miss_after_km": 0.7719,
+    "return_burn": {
+     "burn_time_utc": "2009-02-10T17:46:11.886Z",
+     "delta_v_ms": 0.005
+    },
+    "total_delta_v_ms": 0.01,
+    "altitude_change_km": 0.0191,
+    "secondary_conjunctions": 0,
+    "briefing": "Recommended: 0.005 m/s retrograde in-track burn at 14:33 UTC on 10 Feb, 2.4 h before closest approach. Collision probability falls from 2.5e-6 to 3.8e-7 and the miss distance grows to 0.8 km. No other close approaches in the 0.75-day window after the burn. Altitude changes by up to 0.02 km (within the 1 km station-keeping limit). Return burn of 0.005 m/s at 17:46 UTC on 10 Feb; total 0.01 m/s.",
+    "seconds": 0.3
+   }
+  }
+ ]
+}

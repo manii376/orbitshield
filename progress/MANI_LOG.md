@@ -93,6 +93,49 @@
 
 ## Log entries (newest first)
 
+### 2026-12-15 · Phase 5 · M5.4 Historical replay: Iridium 33 – Cosmos 2251 (prompt M-010)
+
+**Task:** Backend support for historical runs; replay the 2009 collision with only the TLEs available at T−3 d, T−2 d, T−1 d and T−12 h.
+**What was done:**
+- `spacetrack.load_history(norad_ids, as_of)`: each object's latest element set with epoch ≤ as_of, ages relative to as_of, source `scenario`.
+  - Space-Track gp_history policy "1 / lifetime": one cache file per set of IDs (`data/cache/spacetrack/gp_history_ids_<ids>.json`) records its epoch range.
+  - A request needs [as_of − 10 d, as_of]; only the uncovered days are queried and merged (deduplicated by TLE line 1), so no element set is downloaded twice. Rows are filtered to the IDs asked for.
+- `engine.load_catalog(source="spacetrack_history", norad_ids=[...], as_of=...)`.
+- `engine.run_pipeline(..., as_of=...)`: the analysis time. Without a catalog it loads the default source as of then; `start` is now optional (defaults to as_of, else the catalog time).
+- Verified facts:
+  - Collision ~16:56 UTC, 10 Feb 2009 (CelesTrak event page: "1656 UTC"; SOCRATES' predicted TCA 16:55:59.806 UTC; predicted miss 584 m in the report issued 15:02 UTC).
+  - NORAD 24946 = "IRIDIUM 33" (CelesTrak page and Space-Track records); 22675 = "COSMOS 2251" (Space-Track gp_history records).
+**Outputs** (`notebooks/mani/iridium_replay.md` + `.json`; T = 16:56:00 UTC):
+
+| as_of | Predicted TCA − T | Miss km | Pc | Level | Confidence | Plan (Δv, Pc after) |
+| --- | --- | --- | --- | --- | --- | --- |
+| T−3 d | −0.11 s | 0.688 | 6.6e-4 | HIGH | 0.90 | −0.0062 m/s, 6.9e-7 |
+| T−2 d | −0.23 s | 1.039 | 4.5e-5 | MEDIUM | 0.95 | −0.0050 m/s, 2.5e-10 |
+| T−1 d | −0.19 s | 0.584 | 1.2e-4 | HIGH | 0.97 | −0.0050 m/s, 5.6e-7 |
+| T−12 h | −0.20 s | 0.698 | 2.5e-6 | MEDIUM | 0.97 | −0.0050 m/s, 3.8e-7 |
+
+- Honest reading:
+  - The encounter is found 3 days ahead with the TCA right to 0.25 s, and the T−1 d run reproduces SOCRATES' predicted TCA exactly.
+  - The level reaches HIGH on 2 of 4 runs only; the miss swings 0.58–1.04 km with each new TLE, as SOCRATES' did.
+  - The actual miss was ~0, so the TLE-based miss was ≥ 0.6 km wrong. Our 2026-calibrated covariance gives a 0.17 × 0.08 km ellipse at T−12 h: **overconfident for 2009 TLEs**, which is why Pc falls as the data gets fresher.
+  - The 5–6 mm/s burns are only "enough" under that small ellipse.
+**Space-Track use:** 4 gp_history queries (one 11-day range, then 3 one-day gaps), 12 requests over about 4 minutes, all cached for good. 55 element sets, 28 Jan–11 Feb 2009.
+**Files changed:** `backend/orbitshield/data/spacetrack.py`, `engine.py`, `backend/tests/test_spacetrack.py`, `notebooks/mani/iridium_replay.md` (new), `iridium_replay.json` (new).
+**Tests / results:** `pytest backend/tests`: 204 passed.
+- New gp_history tests: one download; covered requests re-query nothing; only the gap days are fetched; merged without duplicates; the epoch ≤ as_of rule; missing objects noted.
+- Also tested: a bad response caches nothing; the engine needs norad_ids and as_of.
+**Decisions:**
+- The availability rule is epoch ≤ as_of. Publication lags the epoch by a few hours, so a TLE published just after as_of could be used. Space-Track's `CREATION_DATE` is downloaded too (in the cache) but not used: for 2009 records it isn't known to be the original publication time.
+- A 10-day look-back; source `scenario` for historical catalogs.
+- 16:56:00 UTC as T (the exact second isn't published as observed).
+**Placeholders / assumptions:** `HISTORY_LOOKBACK_DAYS = 10`.
+**Issues:**
+- The calibrated covariance is overconfident for 2009-era TLEs.
+- A conservative covariance scale for old/unvalidated TLE sources, or a minimum-miss rule in the planner, is candidate work (in Current status).
+**Next:** M5.5.
+
+---
+
 ### 2026-12-15 · Phase 5 · M5.3 Performance and caching (prompt M-010)
 
 **Task:** Full Cartosat-3 7-day screen < 30 s, a manoeuvre plan < 10 s, identical results; pre-plan the top events after each screen.
