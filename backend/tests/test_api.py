@@ -30,7 +30,7 @@ def test_health():
 
 
 @pytest.mark.parametrize("path,name", [
-    ("/api/catalog?asset_id=25544", "catalog"),
+    ("/api/catalog?asset_id=25544&mock=true", "catalog"),
     ("/api/conjunctions?asset_id=25544&days=7&report_km=5&age_offset_days=0&noise_km=0&drop_fraction=0", "conjunctions"),
     ("/api/conjunctions", "conjunctions"),
     ("/api/conjunctions/25544-90001-20261216T043512Z/maneuver?pc_target=1e-6", "maneuver"),
@@ -88,3 +88,73 @@ def test_bad_query_uses_error_body(path):
 def test_engine_stubs_not_implemented(call):
     with pytest.raises(NotImplementedError):
         call()
+
+
+# --- live /api/catalog (M1.3), with the engine mocked ---
+
+from pathlib import Path
+
+from orbitshield.api import main
+from orbitshield.data.tle import load_file
+from orbitshield.models import Catalog, Source
+
+FIXTURE = Path(__file__).parent / "fixtures" / "sample.tle"
+
+
+@pytest.fixture
+def live(monkeypatch):
+    """Fake engine.load_catalog returning the fixture catalog as "live"; counts calls; fake clock."""
+    calls, now = [], [1000.0]
+    cat = load_file(FIXTURE, as_of=datetime(2019, 12, 10, tzinfo=timezone.utc))
+    cat = cat.model_copy(update={"source": Source.LIVE})
+    monkeypatch.setattr(main.engine, "load_catalog", lambda: calls.append(1) or cat)
+    monkeypatch.setattr(main, "live_catalog", main._LiveCatalog())
+    monkeypatch.setattr(main, "_clock", lambda: now[0])
+    return calls, now
+
+
+def test_live_catalog_shape_and_asset(live):
+    resp = client.get("/api/catalog")
+    assert resp.status_code == 200
+    cat = Catalog.model_validate(resp.json())
+    assert cat.source == Source.LIVE and cat.count == len(cat.objects) == 5
+    assert [o.norad_id for o in cat.objects if o.is_asset] == [25544]
+    assert resp.json()["generated_at"].endswith("Z")
+
+
+def test_live_catalog_other_asset_is_flagged(live):
+    objs = client.get("/api/catalog?asset_id=90001").json()["objects"]
+    assert [o["norad_id"] for o in objs if o["is_asset"]] == [90001]
+
+
+def test_unknown_asset_is_404(live):
+    assert_error(client.get("/api/catalog?asset_id=12345"), 404, "ASSET_NOT_FOUND")
+
+
+def test_mock_flag_returns_example(live):
+    assert client.get("/api/catalog?mock=true").json() == example("catalog")
+    assert live[0] == []  # the engine is not touched
+
+
+def test_catalog_cached_until_refresh_interval(live):
+    calls, now = live
+    client.get("/api/catalog")
+    client.get("/api/catalog?asset_id=90001")
+    assert len(calls) == 1
+    now[0] += 2 * 3600
+    client.get("/api/catalog")
+    assert len(calls) == 2
+
+
+def test_catalog_is_gzipped(live):
+    resp = client.get("/api/catalog", headers={"Accept-Encoding": "gzip"})
+    assert resp.headers["content-encoding"] == "gzip"
+    assert Catalog.model_validate(resp.json())  # client decompresses transparently
+
+
+def test_catalog_unavailable_is_503(monkeypatch):
+    def fail():
+        raise RuntimeError("No Space-Track data and no cache")
+    monkeypatch.setattr(main.engine, "load_catalog", fail)
+    monkeypatch.setattr(main, "live_catalog", main._LiveCatalog())
+    assert_error(client.get("/api/catalog"), 503, "CATALOG_UNAVAILABLE")

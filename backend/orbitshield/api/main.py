@@ -1,19 +1,21 @@
 """FastAPI app: the REST endpoints of PROJECT_CONTEXT.md Section 8.2.
 
-M0.3: every endpoint serves the contract examples in contracts/examples/ (source "mock"),
-validated through the models, so the frontend can use LIVE mode from day 1.
-Each endpoint switches to the real engine in its own task (M1.3, M2.4, M4.4).
+Live: /api/catalog (M1.3). Still mock, serving contracts/examples/ (source "mock") until
+their tasks: conjunctions (M2.4), maneuver and scenarios (M4.4).
 """
 
+import threading
+import time
 from functools import cache
 
 from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from orbitshield import __version__, config
+from orbitshield import __version__, config, engine
 from orbitshield.models import (
     Catalog,
     ConjunctionList,
@@ -28,6 +30,8 @@ EXAMPLES_DIR = config.REPO_ROOT / "contracts" / "examples"
 app = FastAPI(title="OrbitShield API", version=__version__)
 # PLACEHOLDER: all origins allowed during development; restrict to the frontend's URL before deployment.
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+# The live catalog is ~10 MB of JSON; level 5 keeps compression fast with most of the size gain.
+app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
 
 NOT_FOUND = {404: {"model": ErrorBody}}
 
@@ -76,9 +80,46 @@ def health() -> dict[str, str]:
     return {"status": "ok", "version": __version__}
 
 
-@app.get("/api/catalog", response_model=Catalog)
-def catalog(asset_id: int = config.ASSET_NORAD_ID):
-    return mock_catalog()
+class _LiveCatalog:
+    """The live catalog and its serialised JSON per asset, kept in memory until the data
+    cache's refresh interval has passed (then engine.load_catalog reloads it)."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.catalog: Catalog | None = None
+        self.loaded_at = 0.0
+        self.json: dict[int, bytes] = {}
+
+    def get_json(self, asset_id: int) -> bytes | None:
+        """JSON of the catalog with asset_id flagged as the asset; None if asset_id is not in it."""
+        with self.lock:
+            if self.catalog is None or _clock() - self.loaded_at >= config.DATA_REFRESH_HOURS * 3600:
+                self.catalog, self.loaded_at, self.json = engine.load_catalog(), _clock(), {}
+            if asset_id not in self.json:
+                if not any(o.norad_id == asset_id for o in self.catalog.objects):
+                    return None
+                objects = [o if o.is_asset == (o.norad_id == asset_id)
+                           else o.model_copy(update={"is_asset": o.norad_id == asset_id})
+                           for o in self.catalog.objects]
+                self.json[asset_id] = self.catalog.model_copy(update={"objects": objects}).model_dump_json().encode()
+            return self.json[asset_id]
+
+
+_clock = time.monotonic
+live_catalog = _LiveCatalog()
+
+
+@app.get("/api/catalog", response_model=Catalog, responses={**NOT_FOUND, 503: {"model": ErrorBody}})
+def catalog(asset_id: int = config.ASSET_NORAD_ID, mock: bool = False):
+    if mock:
+        return mock_catalog()
+    try:
+        body = live_catalog.get_json(asset_id)
+    except RuntimeError as exc:  # no download and no cache, from any source
+        return error(503, "CATALOG_UNAVAILABLE", str(exc))
+    if body is None:
+        return error(404, "ASSET_NOT_FOUND", f"No TLE for NORAD {asset_id}")
+    return Response(content=body, media_type="application/json")
 
 
 @app.get("/api/conjunctions", response_model=ConjunctionList)
