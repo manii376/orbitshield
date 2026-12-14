@@ -14,6 +14,7 @@ from orbitshield.data.tle import load_file
 from orbitshield.models import Catalog, CatalogObject, ConjunctionList, ObjectType, RiskLevel, Source
 from orbitshield.screening.core import screen_trajectories
 from orbitshield.screening.prefilter import altitude_band, prefilter
+from orbitshield.screening import screen
 from orbitshield.screening.screen import conjunction_list
 
 MIX = Path(__file__).parent / "fixtures" / "celestrak_mix.tle"  # ISS, FLTSATCOM 8 (GEO), MERIDIAN 7, COSMOS 2251
@@ -250,3 +251,34 @@ def test_unknown_asset_raises(mix):
                       count=1, objects=[mix[25544]])
     with pytest.raises(ValueError):
         engine.screen_asset(catalog, 12345, datetime(2026, 12, 14, tzinfo=timezone.utc), days=0.01)
+
+
+def test_parallel_screen_is_identical_to_serial(planted):
+    """M5.3: chunks screened in worker processes give exactly the serial result (events and near cache)."""
+    catalog, jd_c, _, _ = planted
+    sec = next(o for o in catalog.objects if o.norad_id == PLANTED_ID)
+    copies = [sec.model_copy(update={"norad_id": 80000 + i}) for i in range(20)]  # 21 candidates, 3 chunks
+    catalog = catalog.model_copy(update={"objects": catalog.objects + copies, "count": catalog.count + 20})
+    start = _jd_to_dt(jd_c - 3 / 24).replace(microsecond=0)
+    serial, s_stats = screen.screen(catalog, 25544, start, days=0.5, chunk=7, workers=1)
+    near_serial = screen.near_cache(25544)
+    parallel, p_stats = screen.screen(catalog, 25544, start, days=0.5, chunk=7, workers=3)
+    near_parallel = screen.near_cache(25544)
+    assert s_stats.workers == 1 and p_stats.workers == 3
+    assert [c.model_dump() for c in parallel] == [c.model_dump() for c in serial] and serial
+    for k in ("obj_idx", "t_idx", "r", "v"):
+        assert np.array_equal(getattr(near_parallel, k), getattr(near_serial, k))
+    assert [o.norad_id for o in near_parallel.objects] == [o.norad_id for o in near_serial.objects]
+
+
+def test_worker_failure_falls_back_to_serial(planted, monkeypatch):
+    from orbitshield.screening import workers
+    catalog, jd_c, _, _ = planted
+    start = _jd_to_dt(jd_c - 3 / 24).replace(microsecond=0)
+
+    def broken(self, tasks):
+        raise workers.WorkerError("worker 1: died")
+
+    monkeypatch.setattr(workers._Pool, "map", broken)
+    found, stats = screen.screen(catalog, 25544, start, days=0.5, chunk=7, workers=3)
+    assert stats.workers == 1 and PLANTED_ID in {c.secondary.norad_id for c in found}
