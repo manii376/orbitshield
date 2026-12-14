@@ -11,12 +11,16 @@
 *(Overwrite this block at every update.)*
 
 - **Last updated:** 2026-12-14
-- **Phase:** 1 done (data, propagation, live catalog), Phase 2 next
-- **Working on:** M1.1b, M1.2 and M1.3 done (prompt M-005)
-- **Branch:** mani/M1.3-live-catalog (merged)
+- **Phase:** 1 done (data, propagation, live catalog); Phase 2 (screening and alerts) next
+- **Working on:** nothing in progress; last prompt M-006 (prompt history, shared)
+- **Branch:** none (mani/shared-prompt-history merged)
 - **Blocked by:** nothing
-- **Next up:** M2.1 altitude-band prefilter · M2.2 range-minima finder · B0.2 sign off contracts v1 (incl. the `load_catalog` default proposal)
-- **Contracts v1 signed off:** not yet (do this in B0.2)
+- **Contracts v1 signed off:** not yet (B0.2). Pending with it: the contract change proposal "`load_catalog` default `auto`" (see M1.1b entry).
+- **Next 3 tasks:**
+  1. **M2.1 Altitude-band prefilter.** For each catalog object, compute perigee–apogee altitudes from its TLE and drop objects whose band never overlaps the asset's (plus a margin), so screening propagates only candidates instead of all 32,655 objects. Depends on: M1.1b catalog, M1.2 `propagate` for subsets.
+  2. **M2.2 Range-minima finder.** Propagate the asset and candidates over 7 days at 60 s (in chunks). Bracket each closest approach where range-rate changes sign from negative to positive, then refine with Brent's method on fine propagation to get TCA, miss distance and relative speed. Keep miss ≤ 5 km. Depends on: M2.1, M1.2 ECEF/TEME states, config defaults.
+  3. **M2.3 Planted-conjunction test.** Build a synthetic object that passes the asset at a known time and distance, and check that M2.2 finds it with the right TCA and miss distance (within tolerance). Depends on: M2.2. After it: M2.4 live `/api/conjunctions`.
+- **Also open (both):** B0.1 Space-Track registration for teammate, if not done; B0.2 contracts v1 sign-off.
 
 ## Requests for teammate
 
@@ -31,10 +35,43 @@
 - Build the frontend against `contracts/examples/*.json` in MOCK mode; you don't need to wait for my API.
 - Until each module is real, my endpoints will return those same example files (M0.3), so switching to LIVE mode early is safe.
 - /api/catalog is live (M1.3): switch the globe to LIVE mode; ~32,655 objects; use ?mock=true for the old example.
+- New rule: prompts are numbered A-001, A-002… and saved in prompts/teammate/ automatically, with your rows in the teammate section of prompts/INDEX.md. Your onboarding opener is A-001. Your Current status will list your next 3 tasks.
+- **Pending contract change proposal, please approve with your contracts v1 sign-off (B0.2):** `engine.load_catalog(source: str = "celestrak", ...)` becomes `load_catalog(source: str = "auto", ...)` (Section 8.4). `"auto"` uses Space-Track when credentials are in `.env`, otherwise CelesTrak; `"spacetrack"` is a new explicit value. Your planned `source="file"` calls are unchanged. Details are in my M1.1b log entry. Once you approve, a `[shared]` PR updates Section 8.4.
 
 ---
 
 ## Log entries (newest first)
+
+### 2026-12-14 · Phase 1 · [shared] Prompt history and numbering (prompt M-006)
+
+**Task:** Numbered prompt history (`prompts/`, `INDEX.md`), detailed next 3 tasks in Current status, and the autonomous working rule (agreed with teammate).
+**What was done:**
+- The zip `OrbitShield-prompt-history.zip` was not in Downloads. The prompt files were written from the session instead:
+  - M-001 to M-006, with the exact prompt texts and Results; M-005's Result has the PRs, test totals and real-run numbers.
+  - A-001 (teammate's opener for his Claude chat), status pending.
+- `prompts/README.md` (ID scheme, file naming, INDEX.md, ownership) and `prompts/INDEX.md` (Mani and teammate sections).
+- CLAUDE.md:
+  - ownership rows for `prompts/`;
+  - Section 7: the "work autonomously" rule, new step 0 (save the prompt, INDEX row), the next-3-tasks and prompt-ID rule in the log step, and a last step (Result + INDEX row).
+- PROJECT_CONTEXT.md v1.2:
+  - `prompts/` in the Section 7 tree, plus ownership rule 6;
+  - Section 11: prompt IDs, next 3 tasks, prompt history;
+  - 12.1 step 5 and the 12.2 opener updated; the 12.3 template's first line is now `Prompt <ID> · <name>`;
+  - new 12.5 "Prompt IDs and history";
+  - new Section 14 decision row.
+- This log: Current status rewritten with the next 3 tasks (M2.1, M2.2, M2.3) and their dependencies. Notes for teammate: the prompt rule, and the pending `load_catalog` contract proposal for B0.2.
+
+**Outputs:** `prompts/` with 7 prompt files, README.md, INDEX.md.
+**Files changed:** `prompts/**` (new), `CLAUDE.md`, `PROJECT_CONTEXT.md`, `progress/MANI_LOG.md`
+**Tests / results:** no code changed; the full test suite was run once at the end as the single verification.
+**Decisions:** every Claude Code prompt has an ID and is saved with its result (Section 14). Claude Code works autonomously (CLAUDE.md Section 7).
+**Placeholders / assumptions:**
+- M-001 to M-005 originally had no `Prompt <ID> · <name>` first line; their IDs are in the file titles. Their texts are otherwise exact.
+- In the CLAUDE.md step 0 wording, `prompts/<name>/` means the person's folder (`mani` or `teammate`); this is clarified in brackets.
+**Issues:** none.
+**Next:** M2.1.
+
+---
 
 ### 2026-12-14 · Phase 1 · M1.3 Live /api/catalog (prompt M-005)
 
