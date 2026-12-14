@@ -8,9 +8,9 @@ import logging
 from datetime import datetime
 
 from orbitshield import config
-from orbitshield.data import celestrak, spacetrack, tle
+from orbitshield.data import celestrak, spacetrack, synthetic, tle
 from orbitshield.data.degrade import degrade
-from orbitshield.models import Catalog, Conjunction, ConjunctionList, ManeuverPlan
+from orbitshield.models import Catalog, CatalogObject, Conjunction, ConjunctionList, ManeuverPlan
 from orbitshield.maneuver import planner
 from orbitshield.risk import assess as risk
 from orbitshield.screening import screen
@@ -101,6 +101,21 @@ def plan_maneuver(conjunction: Conjunction, catalog: Catalog,
     planner.NoFeasibleManeuver (a ValueError) if no burn in the search space passes the checks.
     """
     return planner.plan(conjunction, catalog, pc_target)
+
+
+def make_synthetic_threat(asset_id: int, tca: datetime, miss_km: float, relative_speed_kms: float,
+                          approach: str = "crossing", catalog: Catalog | None = None) -> CatalogObject:
+    """A made-up debris object ("SYNTHETIC DEBRIS (DEMO)", NORAD 90000-90999, DEBRIS) whose TLE (built with
+    sgp4init) meets the asset at tca with this miss distance and relative speed, for demos.
+
+    approach: "crossing" (orbits crossing at an angle, v_rel up to ~15 km/s) or "head-on" (against the
+    asset). catalog: where the asset's TLE comes from (default: load_catalog()); the threat gets the lowest
+    free ID there. Add it with catalog.model_copy(update={"objects": [*catalog.objects, threat],
+    "count": catalog.count + 1}). Raises ValueError for an impossible geometry or an unknown asset.
+    """
+    catalog = catalog or load_catalog()
+    return synthetic.make_synthetic_threat(screen.find_asset(catalog, asset_id), tca, miss_km, relative_speed_kms,
+                                           approach, catalog=catalog)
 
 
 def run_pipeline(asset_id: int, start: datetime | None = None, days: float = 7.0,
