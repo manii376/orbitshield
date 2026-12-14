@@ -73,7 +73,7 @@ def _timescale():
     return load.timescale()  # uses Skyfield's built-in UT1/leap-second tables, no download
 
 
-def _julian(times: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def julian(times: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """UTC Julian date split into whole and fraction, as sgp4 expects."""
     days = times.astype("datetime64[D]")
     fr = (times - days) / np.timedelta64(1, "D")
@@ -89,7 +89,8 @@ def teme_to_ecef_matrices(times: np.ndarray) -> np.ndarray:
     return mxm(itrs.rotation_at(t), T(TEME.rotation_at(t)))
 
 
-def _satrecs(objects: Sequence[CatalogObject]) -> tuple[list[Satrec], np.ndarray]:
+def satrecs(objects: Sequence[CatalogObject]) -> tuple[list[Satrec | None], np.ndarray]:
+    """Satrec per object (None where it could not be built) and a mask of those failures."""
     sats, bad = [], np.zeros(len(objects), dtype=bool)
     for i, o in enumerate(objects):
         try:
@@ -100,20 +101,26 @@ def _satrecs(objects: Sequence[CatalogObject]) -> tuple[list[Satrec], np.ndarray
     return sats, bad
 
 
-def _propagate_block(sats: list, bad: np.ndarray, times: np.ndarray, rot: np.ndarray):
-    """One chunk: SGP4 in TEME, then rotate to ECEF. Velocity adds the Earth-rotation term -ω × r."""
+def teme_states(sats: list, bad: np.ndarray, times: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """SGP4 in TEME only: r (N, T, 3) km, v (N, T, 3) km/s, error (N, T); NaN where SGP4 failed."""
     good = [s for s, b in zip(sats, bad) if not b]
     n, nt = len(sats), len(times)
     r = np.full((n, nt, 3), np.nan)
     v = np.full((n, nt, 3), np.nan)
     err = np.full((n, nt), INIT_ERROR, dtype=np.int8)
     if good:
-        jd, fr = _julian(times)
+        jd, fr = julian(times)
         e, rg, vg = SatrecArray(good).sgp4(jd, fr)
         r[~bad], v[~bad], err[~bad] = rg, vg, e
     failed = err != 0
     r[failed] = np.nan
     v[failed] = np.nan
+    return r, v, err
+
+
+def _propagate_block(sats: list, bad: np.ndarray, times: np.ndarray, rot: np.ndarray):
+    """One chunk: SGP4 in TEME, then rotate to ECEF. Velocity adds the Earth-rotation term -ω × r."""
+    r, v, err = teme_states(sats, bad, times)
     r_ecef = np.einsum("ijt,ntj->nti", rot, r)
     v_ecef = np.einsum("ijt,ntj->nti", rot, v)
     v_ecef[..., 0] += ANGVEL * r_ecef[..., 1]  # -ω × r with ω = (0, 0, ANGVEL) rad/s
@@ -129,7 +136,7 @@ def iter_chunks(objects: Sequence[CatalogObject], times: np.ndarray,
     """
     if not len(objects):
         return
-    sats, bad = _satrecs(objects)
+    sats, bad = satrecs(objects)
     ids = np.array([o.norad_id for o in objects])
     for t0 in range(0, len(times), chunk_times):
         ts = slice(t0, t0 + chunk_times)

@@ -7,8 +7,10 @@ Signatures are part of the contract; change them only through Section 8.5.
 import logging
 from datetime import datetime
 
+from orbitshield import config
 from orbitshield.data import celestrak, spacetrack, tle
 from orbitshield.models import Catalog, Conjunction, ConjunctionList, ManeuverPlan
+from orbitshield.screening import screen
 
 log = logging.getLogger(__name__)
 
@@ -44,8 +46,11 @@ def load_catalog(source: str = "auto", path: str | None = None,
 
 def screen_asset(catalog: Catalog, asset_id: int, start: datetime,
                  days: float = 7.0, report_km: float = 5.0) -> list[Conjunction]:
-    """Find close approaches to the asset: TCA, miss distance, relative speed. pc may still be None."""
-    raise NotImplementedError("Phase 2")
+    """Find close approaches to the asset: TCA, miss distance, relative speed. pc may still be None.
+
+    Raises ValueError if asset_id is not in the catalog.
+    """
+    return screen.screen(catalog, asset_id, start, days, report_km)[0]
 
 
 def assess(conjunction: Conjunction, catalog: Catalog) -> Conjunction:
@@ -62,5 +67,11 @@ def plan_maneuver(conjunction: Conjunction, catalog: Catalog,
 def run_pipeline(asset_id: int, start: datetime, days: float = 7.0,
                  catalog: Catalog | None = None, age_offset_days: float = 0.0,
                  noise_km: float = 0.0, drop_fraction: float = 0.0) -> ConjunctionList:
-    """Load, screen and assess in one call; the last three parameters degrade the data (robustness lab)."""
-    raise NotImplementedError("Phase 2")
+    """Load and screen in one call (assess joins in Phase 3).
+
+    The last three parameters degrade the data for the robustness lab; until M5.1 they are only
+    echoed in the result's "degradation" block.
+    """
+    catalog = catalog or load_catalog(as_of=None)
+    return screen.conjunction_list(catalog, asset_id, start, days, config.REPORT_THRESHOLD_KM,
+                                   age_offset_days, noise_km, drop_fraction)[0]

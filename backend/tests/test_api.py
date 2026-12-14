@@ -31,8 +31,9 @@ def test_health():
 
 @pytest.mark.parametrize("path,name", [
     ("/api/catalog?asset_id=25544&mock=true", "catalog"),
-    ("/api/conjunctions?asset_id=25544&days=7&report_km=5&age_offset_days=0&noise_km=0&drop_fraction=0", "conjunctions"),
-    ("/api/conjunctions", "conjunctions"),
+    ("/api/conjunctions?asset_id=25544&days=7&report_km=5&age_offset_days=0&noise_km=0&drop_fraction=0&mock=true",
+     "conjunctions"),
+    ("/api/conjunctions?mock=true", "conjunctions"),
     ("/api/conjunctions/25544-90001-20261216T043512Z/maneuver?pc_target=1e-6", "maneuver"),
     ("/api/scenarios", "scenarios"),
 ])
@@ -80,10 +81,8 @@ def test_bad_query_uses_error_body(path):
 
 
 @pytest.mark.parametrize("call", [
-    lambda: engine.screen_asset(None, 25544, datetime.now(timezone.utc)),
     lambda: engine.assess(None, None),
     lambda: engine.plan_maneuver(None, None),
-    lambda: engine.run_pipeline(25544, datetime.now(timezone.utc)),
 ])
 def test_engine_stubs_not_implemented(call):
     with pytest.raises(NotImplementedError):
@@ -158,3 +157,98 @@ def test_catalog_unavailable_is_503(monkeypatch):
     monkeypatch.setattr(main.engine, "load_catalog", fail)
     monkeypatch.setattr(main, "live_catalog", main._LiveCatalog())
     assert_error(client.get("/api/catalog"), 503, "CATALOG_UNAVAILABLE")
+
+
+# --- live /api/conjunctions (M2.4), with the catalog and the screen mocked ---
+
+import threading
+
+from orbitshield.models import ConjunctionList
+
+
+@pytest.fixture
+def screening(live, monkeypatch):
+    """Fake screen that blocks until released, so the in-progress state can be tested."""
+    release, calls = threading.Event(), []
+
+    def fake_run(catalog, asset_id, days, report_km):
+        calls.append((asset_id, days, report_km))
+        release.wait(5)
+        return example_list().model_copy(update={"source": Source.LIVE})
+
+    monkeypatch.setattr(main, "run_screen", fake_run)
+    monkeypatch.setattr(main, "screens", main._Screens())
+    return release, calls
+
+
+def example_list():
+    return ConjunctionList.model_validate(example("conjunctions"))
+
+
+def finish(release):
+    release.set()
+    for job in list(main.screens.jobs.values()):
+        job.result(timeout=5)
+
+
+def test_conjunctions_in_progress_then_live(screening):
+    release, calls = screening
+    resp = client.get("/api/conjunctions")
+    assert_error(resp, 503, "SCREENING_IN_PROGRESS")
+    assert resp.headers["retry-after"] == "10"
+    finish(release)
+    resp = client.get("/api/conjunctions")
+    assert resp.status_code == 200
+    body = ConjunctionList.model_validate(resp.json())
+    assert body.source == Source.LIVE and len(body.conjunctions) == 3
+    assert calls == [(25544, 7.0, 5.0)]  # computed once, then served from the cache
+
+
+def test_conjunctions_echo_degradation(screening):
+    release, calls = screening
+    client.get("/api/conjunctions")
+    finish(release)
+    body = client.get("/api/conjunctions?age_offset_days=2&noise_km=0.5&drop_fraction=0.1").json()
+    assert body["degradation"] == {"age_offset_days": 2.0, "noise_km": 0.5, "drop_fraction": 0.1}
+    assert len(calls) == 1  # degradation does not change results (yet), so no new screen
+
+
+def test_conjunctions_cache_key_includes_params_and_catalog_version(screening, live):
+    release, calls = screening
+    _, now = live
+    finish(release)
+    for url in ["/api/conjunctions", "/api/conjunctions?days=3", "/api/conjunctions?report_km=2"]:
+        client.get(url)
+        finish(release)
+    assert calls == [(25544, 7.0, 5.0), (25544, 3.0, 5.0), (25544, 7.0, 2.0)]
+    now[0] += 2 * 3600  # catalog reload -> new version -> one new screen; the old result is served meanwhile
+    release.clear()
+    assert client.get("/api/conjunctions").status_code == 200
+    finish(release)
+    assert len(calls) == 4
+
+
+def test_conjunctions_unknown_asset_404(screening):
+    assert_error(client.get("/api/conjunctions?asset_id=12345"), 404, "ASSET_NOT_FOUND")
+
+
+def test_conjunctions_failure_500_then_retry(live, monkeypatch):
+    monkeypatch.setattr(main, "screens", main._Screens())
+    go = threading.Event()
+
+    def failing(*args):
+        go.wait(5)
+        raise ValueError("boom")
+
+    monkeypatch.setattr(main, "run_screen", failing)
+    assert client.get("/api/conjunctions").status_code == 503
+    go.set()
+    for job in list(main.screens.jobs.values()):
+        job.exception(timeout=5)
+    assert_error(client.get("/api/conjunctions"), 500, "SCREENING_FAILED")
+    assert client.get("/api/conjunctions").status_code == 503  # retried
+
+
+def test_conjunctions_mock_flag(screening):
+    assert client.get("/api/conjunctions?mock=true").json() == example("conjunctions")
+    assert screening[1] == []
