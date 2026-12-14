@@ -11,15 +11,24 @@
 *(Overwrite this block at every update.)*
 
 - **Last updated:** 2026-12-14
-- **Phase:** 1 done (data, propagation, live catalog); Phase 2 (screening and alerts) next
-- **Working on:** nothing in progress; last prompt M-006 (prompt history, shared)
-- **Branch:** none (mani/shared-prompt-history merged)
+- **Phase:** 2 done (screening and live conjunctions); Phase 3 (uncertainty and collision probability) next
+- **Working on:** nothing in progress; last prompt M-007 (M2.1–M2.4)
+- **Branch:** none (mani/M2-screening merged)
 - **Blocked by:** nothing
 - **Contracts v1 signed off:** not yet (B0.2). Pending with it: the contract change proposal "`load_catalog` default `auto`" (see M1.1b entry).
 - **Next 3 tasks:**
-  1. **M2.1 Altitude-band prefilter.** For each catalog object, compute perigee–apogee altitudes from its TLE and drop objects whose band never overlaps the asset's (plus a margin), so screening propagates only candidates instead of all 32,655 objects. Depends on: M1.1b catalog, M1.2 `propagate` for subsets.
-  2. **M2.2 Range-minima finder.** Propagate the asset and candidates over 7 days at 60 s (in chunks). Bracket each closest approach where range-rate changes sign from negative to positive, then refine with Brent's method on fine propagation to get TCA, miss distance and relative speed. Keep miss ≤ 5 km. Depends on: M2.1, M1.2 ECEF/TEME states, config defaults.
-  3. **M2.3 Planted-conjunction test.** Build a synthetic object that passes the asset at a known time and distance, and check that M2.2 finds it with the right TCA and miss distance (within tolerance). Depends on: M2.2. After it: M2.4 live `/api/conjunctions`.
+  1. **M3.1 Covariance model vs TLE age.**
+     - What: a position-uncertainty model in the RIC frame (radial, in-track, cross-track) whose sigmas grow with TLE age, in-track fastest, per orbit regime (LEO/MEO/GEO/HEO).
+     - Values: marked `# PLACEHOLDER` until M3.2 calibrates them.
+     - Negative ages (future epochs) are clamped to 0.
+     - Depends on: the M1.2 states (TEME r/v give the RIC axes) and the M1.1b TLE ages.
+  2. **M3.2 Calibration script.**
+     - What: for many objects, propagate an older TLE to a newer TLE's epoch, measure the RIC error, fit sigma growth vs age per regime, and save the parameters that M3.1 loads.
+     - Depends on: M3.1's model form, and a TLE history. Options: successive Space-Track/CelesTrak cache downloads, or Space-Track's bulk yearly zip files. Their policy forbids repeated GP_HISTORY API queries (1/lifetime).
+  3. **M3.3 Foster 2D Pc + Monte Carlo cross-check.**
+     - What: combine both objects' covariances at TCA and project them onto the encounter plane (perpendicular to the relative velocity), filling `encounter_plane`. Integrate the 2D Gaussian over the hard-body circle (`HARD_BODY_RADIUS_KM`) to get `pc`, cross-check with Monte Carlo (`MONTE_CARLO_SAMPLES`) for `pc_mc`, and set `pc_method: "foster2d"`.
+     - Depends on: M3.1 covariances and the M2.2 conjunctions (TCA, states).
+  - After these: M3.4 NASA CARA Pc test cases, then M4.1 risk score/levels.
 - **Also open (both):** B0.1 Space-Track registration for Arjun, if not done; B0.2 contracts v1 sign-off.
 
 ## Requests for Arjun
@@ -36,11 +45,127 @@
 - Until each module is real, my endpoints will return those same example files (M0.3), so switching to LIVE mode early is safe.
 - /api/catalog is live (M1.3): switch the globe to LIVE mode; ~32,655 objects; use ?mock=true for the old example.
 - New rule: prompts are numbered A-001, A-002… and saved in prompts/arjun/ automatically, with your rows in the Arjun section of prompts/INDEX.md. Your onboarding opener is A-001. Your Current status will list your next 3 tasks.
+- /api/conjunctions is live (M2.4): real conjunctions with pc=null / UNASSESSED until Phase 3; may return 503 SCREENING_IN_PROGRESS for the first ~45 seconds after server start.
+  - How it behaves:
+    - The default ISS screen starts in the background when the server starts.
+    - Until it finishes, the endpoint returns 503 `{"error": {"code": "SCREENING_IN_PROGRESS", ...}}` with a `Retry-After: 10` header. Please show a "screening…" state and retry.
+    - Results are cached per (asset_id, days, report_km) and catalog version. The first request for other parameters also starts a background screen and returns 503 (ISS about 40 s, Cartosat-3 about 61 s).
+    - Every 2 h the catalog reloads and a new screen runs; meanwhile the previous result is served (no 503).
+  - Other responses:
+    - The degradation parameters are echoed in `degradation` but don't change results until M5.1.
+    - Unknown `asset_id` returns 404 `ASSET_NOT_FOUND`; a failed screen returns 500 `SCREENING_FAILED` (the next request retries).
+    - `?mock=true` returns the example.
+  - `tca_utc` now has fractional seconds, e.g. `2026-12-15T15:30:52.456000Z` (still ISO 8601 with `Z`; `new Date(...)` parses it). The conjunction `id` keeps whole seconds.
 - **Pending contract change proposal, please approve with your contracts v1 sign-off (B0.2):** `engine.load_catalog(source: str = "celestrak", ...)` becomes `load_catalog(source: str = "auto", ...)` (Section 8.4). `"auto"` uses Space-Track when credentials are in `.env`, otherwise CelesTrak; `"spacetrack"` is a new explicit value. Your planned `source="file"` calls are unchanged. Details are in my M1.1b log entry. Once you approve, a `[shared]` PR updates Section 8.4.
 
 ---
 
 ## Log entries (newest first)
+
+### 2026-12-14 · Phase 2 · M2.4 Live /api/conjunctions (prompt M-007)
+
+**Task:** Serve real conjunctions in the Section 8.3.2 shape, cached, computed in the background because a screen takes more than 10 s.
+**What was done:**
+- `api/main.py`: `/api/conjunctions` is live (`source: "live"`).
+- `_Screens`: one background worker. Results are cached by (asset_id, days, report_km, catalog version) and stored as soon as they finish. While a newer screen runs, the previous result for the same parameters is served.
+- A screen still running with no earlier result returns 503 `SCREENING_IN_PROGRESS` (+ `Retry-After: 10`). Unknown asset → 404 `ASSET_NOT_FOUND`; failed screen → 500 `SCREENING_FAILED`, retried on the next request; no catalog → 503 `CATALOG_UNAVAILABLE`.
+- Server startup (FastAPI lifespan) starts the default asset's screen in a background thread.
+- The catalog cache got a version counter (`get_catalog`) that keys the conjunction cache.
+- Degradation parameters are echoed and don't change results (M5.1); `?mock=true` is kept; the maneuver endpoint is still mock.
+**Outputs:**
+- Real server: up after 5.4 s; `/api/conjunctions` returned 503 until 45.5 s after launch, then 200 with 3 ISS conjunctions.
+- Cached calls 0.22 s; `asset_id=99999` → 404.
+**Files changed:** `backend/orbitshield/api/main.py`, `backend/tests/test_api.py`
+**Tests / results:** `pytest backend/tests`: 92 passed (77 before; +11 screening tests, +6 conjunctions-API tests, −2 engine stub cases that are now real).
+- The API tests use a blocking fake screen and a fake clock: 503 then 200, computed once; degradation echo; cache key per parameter and catalog version (the old result served during a re-screen); 404; 500 then retry; mock.
+- The engine stub cases for `screen_asset`/`run_pipeline` were removed, now that they are real.
+**Decisions:** all screens run in the background, as a measured ISS screen takes ~40 s (over the 10 s threshold).
+**Placeholders / assumptions:** degradation is not applied yet (M5.1).
+**Issues:** none.
+**Real-run summary (window 2026-12-14 17:33Z + 7 d, Space-Track catalog of 32,655 objects):**
+- **ISS 25544:** 8,564 candidates after the prefilter, 3 conjunctions, total 39.7 s.
+  - SL-3 R/B (12465, ROCKET_BODY): TCA 2026-12-15 15:30:52.456Z, miss 1.168 km, 14.01 km/s.
+  - DELTA 2 DEB (DPAF) (29110, DEBRIS): TCA 2026-12-18 12:27:11.829Z, miss 2.252 km, 14.67 km/s.
+  - FLOCK 4BE 13 (60512, PAYLOAD): TCA 2026-12-17 09:03:31.893Z, miss 4.381 km, 7.20 km/s.
+- **Cartosat-3** (catalog name "CARTOSAT 3", NORAD 44804): 12,833 candidates, 17 conjunctions, total 60.9 s. The 5 closest:
+  - FOSSASAT2E19 (TAT-E) (62676, PAYLOAD): 2026-12-19 03:37:26.712Z, 0.931 km, 2.14 km/s.
+  - CZ-4C DEB (37567, DEBRIS): 2026-12-18 03:50:26.732Z, 1.343 km, 13.91 km/s.
+  - BABY BIRD (100893, PAYLOAD): 2026-12-18 17:21:02.549Z, 1.553 km, 1.25 km/s.
+  - COSMOS 2251 DEB (40799, DEBRIS): 2026-12-21 08:57:45.954Z, 1.897 km, 3.11 km/s.
+  - MARS-1 (68830, PAYLOAD): 2026-12-20 04:57:36.431Z, 1.908 km, 11.72 km/s.
+  - The default asset is unchanged (25544); Mani decides.
+**Next:** M3.1.
+
+---
+
+### 2026-12-14 · Phase 2 · M2.3 Planted-conjunction tests (prompt M-007)
+
+**Task:** Prove the finder on synthetic trajectories and on a planted SGP4 object, without network.
+**What was done:** `backend/tests/test_screening.py`.
+- **Core:** an equatorial and a polar circular orbit (R = 7000 km) cross at a known time T0 with a known miss distance d.
+  - The exact-state and Hermite paths both find TCA within 0.1 s and the miss within 1 m, with relative speed √2·R·ω.
+  - Same-plane objects half an orbit apart give no event, and a 100 km pass gives none.
+  - Two node crossings in the window give two events.
+  - 5.01 km is not reported and 4.99 km is.
+  - A NaN trajectory doesn't crash.
+- **End to end:** a 98°-inclined secondary is built with `Satrec.sgp4init`.
+  - Newton iteration on RAAN, mean anomaly and mean motion, through a TLE round trip, plants it 1 km radially from the ISS fixture TLE about 7 h after its epoch.
+  - Truth comes from a brute-force 0.1 s scan over ±60 s, then a 1 ms scan around the best sample.
+  - `engine.screen_asset` over a 1 h window finds it with TCA within 1 s and miss within 10 m of the truth. The contract fields are checked (id format, nulls, `UNASSESSED`, object type, `hours_to_tca`), and the `ConjunctionList` envelope validates and echoes degradation.
+**Outputs:** n/a (tests).
+**Files changed:** `backend/tests/test_screening.py` (new)
+**Tests / results:** all pass (suite totals in the M2.4 entry).
+**Decisions:** none.
+**Placeholders / assumptions:** the planted object uses mock ID 90010, as in the contract examples.
+**Issues:** none.
+**Next:** M2.4.
+
+---
+
+### 2026-12-14 · Phase 2 · M2.2 Closest-approach finder (prompt M-007)
+
+**Task:** Asset-centric screening over 7 days at 60 s: range-rate brackets, gate, Brent refinement on direct SGP4, contract Conjunctions; `engine.screen_asset` and `run_pipeline`.
+**What was done:**
+- `screening/core.py`: `screen_trajectories(times, asset_pos_vel, cand_pos_vel, ids, report_km, state_fn=None)` is a pure function on TEME arrays.
+  - A range-rate sign change from − to + brackets a minimum.
+  - Gate: coarse range ≤ report_km + relative speed × step / 2.
+  - Each bracket is refined by bounded Brent minimisation of |r_rel|² (`xatol` 0.1 ms) on `state_fn`, or by default on a cubic Hermite interpolation of the samples.
+  - NaN samples never bracket.
+- `screening/screen.py`:
+  - prefilter → SGP4 of the asset → candidates in chunks of 250 (TEME only, via the new `sgp4_batch.teme_states`) → `screen_trajectories` with an exact SGP4 `state_fn` for the two objects.
+  - Builds Conjunctions per Section 8.3.2: id `<primary>-<secondary>-<TCA YYYYMMDDTHHMMSSZ>`; TCA rounded to 1 ms; `hours_to_tca` from the window start; `pc`/`pc_mc`/`risk_score`/`confidence`/`encounter_plane`/`briefing` null; `pc_method` "pending"; `UNASSESSED`. Sorted by TCA.
+  - `conjunction_list` wraps the result in the envelope.
+- `engine.screen_asset` (unknown asset → ValueError). `engine.run_pipeline`: load → screen, with the degradation parameters echoed.
+- `sgp4_batch`: `satrecs`, `julian` and `teme_states` made public, for screening.
+**Outputs:** real ISS 7-day screen: 3 conjunctions ≤ 5 km, 39.7 s in total (target < 2 min).
+- Time: prefilter 0.4 s · SGP4 propagation 29.4 s · bracket search 9.1 s · Brent refinement 0.8 s.
+**Files changed:** `backend/orbitshield/screening/core.py`, `screening/screen.py` (new), `propagation/sgp4_batch.py`, `engine.py`
+**Tests / results:** see M2.3 (screening tests) and M2.4 (suite totals).
+**Decisions:** none new.
+**Placeholders / assumptions:**
+- Minima within one step of the window edges are not reported (no full bracket).
+- `tca_utc` carries milliseconds (ISO 8601); the id uses whole seconds.
+**Issues:** none.
+**Next:** M2.3.
+
+---
+
+### 2026-12-14 · Phase 2 · M2.1 Altitude-band prefilter (prompt M-007)
+
+**Task:** Keep only candidates whose perigee–apogee band overlaps the asset's band widened by a margin.
+**What was done:**
+- `screening/prefilter.py`: `altitude_band` gives the mean perigee and apogee altitude from SGP4's initialisation of the TLE (mean motion + eccentricity; `altp`/`alta` × WGS-72 radius).
+- `prefilter(objects, asset, margin_km)` keeps overlapping bands. It skips the asset itself, TLEs that SGP4 rejects (error set or non-finite values) and perigees below the surface.
+- New config: `PREFILTER_MARGIN_KM = 50`, `SCREEN_CHUNK_OBJECTS = 250`.
+**Outputs:** ISS 25544 keeps 8,564 of 32,655 objects (0.4 s). Cartosat-3 keeps 12,833.
+**Files changed:** `backend/orbitshield/screening/prefilter.py` (new), `backend/orbitshield/config.py`
+**Tests / results:** ISS band 400–440 km; GEO and COSMOS 2251 (~780 km) dropped; the Molniya object kept only if its perigee is in range; a huge margin keeps everything except the asset; junk TLEs are skipped. (Suite totals in the M2.4 entry.)
+**Decisions:** none new.
+**Placeholders / assumptions:** the bands use mean elements, so short-period variations of a few km are covered by the 50 km margin.
+**Issues:** none.
+**Next:** M2.2.
+
+---
 
 ### 2026-12-14 · Phase 1 · [shared] Prompt history and numbering (prompt M-006)
 

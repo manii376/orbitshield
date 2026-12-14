@@ -18,6 +18,8 @@ PREDICTION_WINDOW_DAYS: float = 7.0
 COARSE_STEP_S: float = 60.0  # time step for finding approach minima
 REPORT_THRESHOLD_KM: float = 5.0  # report conjunctions with miss distance <= this
 HARD_BODY_RADIUS_KM: float = 0.02  # combined, 20 m; configurable per object later
+PREFILTER_MARGIN_KM: float = 50.0  # widen the asset's perigee-apogee band by this before the overlap test
+SCREEN_CHUNK_OBJECTS: int = 250  # candidates propagated together (7 days at 60 s: ~0.1 GB per array)
 
 # --- Collision probability and maneuver triggers ---
 PC_MANEUVER_TRIGGER: float = 1e-4  # plan a burn when Pc >= this
