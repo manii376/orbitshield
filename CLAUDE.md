@@ -17,7 +17,8 @@ You are building **OrbitShield** for the AICUXORA 2027 hackathon (Space Technolo
 | `frontend/`, `scenarios/`, `benchmarks/`, `docs/pitch/` | teammate |
 | `notebooks/mani/` / `notebooks/teammate/` | Mani / teammate |
 | `progress/MANI_LOG.md` / `progress/TEAM_LOG.md` | Mani / teammate |
-| `PROJECT_CONTEXT.md`, `CLAUDE.md`, `README.md`, `requirements.txt`, `.gitignore`, `.env.example`, `contracts/` | Shared |
+| `prompts/mani/` + the Mani section of `prompts/INDEX.md` / `prompts/teammate/` + the teammate section | Mani / teammate |
+| `PROJECT_CONTEXT.md`, `CLAUDE.md`, `README.md`, `requirements.txt`, `.gitignore`, `.env.example`, `contracts/`, `prompts/README.md` | Shared |
 
 - Edit only the areas owned by the person you are working for.
 - Shared files: do not edit them unless the prompt explicitly says this is a `[shared]` change agreed by both. In `requirements.txt`, add packages only under the current person's section.
@@ -65,10 +66,14 @@ Never read out, print, log or commit `.env`, `frontend/config.js`, tokens or pas
 
 ## 7. Workflow for every task
 
+**Work autonomously.** Don't ask for confirmation between steps; make reasonable choices, note them in the log, and do ONE verification at the end (full test suite + a short final report). Stop and ask only for: passwords/logins, deleting files or data, changes to the other person's area, shared-contract changes, or a failure you can't fix.
+
+0. Every prompt starts with 'Prompt <ID> · <name>'. Save the exact prompt to prompts/<name>/<ID>_<date>_<task-ID>_<short-name>.md and add a row to your section of prompts/INDEX.md. If a prompt has no ID, take the next number for that person and tell the user. (`<name>` here is the person's folder, `mani` or `teammate`; see `prompts/README.md`.)
 1. Confirm the person, task ID and branch. Work only on that person's branch.
 2. Read the relevant PROJECT_CONTEXT.md sections and the latest entries of both logs.
 3. Make the smallest change that completes the task. Write or update tests.
 4. Run the full test suite. Fix failures you caused.
 5. Summarise what changed, why, and any placeholders or assumptions.
-6. **Append a log entry** to the current person's log (newest first, under "Log entries") using the entry template at the bottom of that log, and update its "Current status" block. Never edit the other person's log.
+6. **Append a log entry** to the current person's log (newest first, under "Log entries") using the entry template at the bottom of that log, and update its "Current status" block. Never edit the other person's log. Current status must list the next 3 tasks, each with a one-line description of what it involves and anything it depends on. Log entries mention their prompt ID.
 7. Suggest a commit message in the format `[mani] M2.2 screening: ...` or `[teammate] A2.1 panels: ...`.
+8. Fill in the prompt file's Result and update its INDEX.md row (status, PR link).
