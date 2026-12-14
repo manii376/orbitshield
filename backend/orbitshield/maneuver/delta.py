@@ -33,8 +33,21 @@ def accel(r: np.ndarray) -> np.ndarray:
 
 
 def _rhs(_t, y):
+    """d/dt of the stacked states: same maths as accel(), with few temporaries (M5.3: the integrator calls
+    this ~10^5 times per plan, so numpy call overhead dominated). a_x,y = r_x,y · f, a_z = r_z · (f - 2k)
+    with f = -MU / r³ + k (5 z² / r² - 1)."""
     s = y.reshape(-1, 6)
-    return np.concatenate([s[:, 3:], accel(s[:, :3])], axis=1).ravel()
+    out = np.empty_like(s)
+    out[:, :3] = s[:, 3:]
+    x, yy, z = s[:, 0], s[:, 1], s[:, 2]
+    r2 = x * x + yy * yy + z * z
+    r3 = r2 * np.sqrt(r2)
+    k = (1.5 * J2 * MU * RE * RE) / (r2 * r3)
+    f = k * (5.0 * z * z / r2 - 1.0) - MU / r3
+    out[:, 3] = x * f
+    out[:, 4] = yy * f
+    out[:, 5] = z * (f - 2.0 * k)
+    return out.ravel()
 
 
 def propagate(states0: np.ndarray, t_eval: np.ndarray) -> np.ndarray:
