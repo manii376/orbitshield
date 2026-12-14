@@ -8,7 +8,7 @@ import logging
 from datetime import datetime
 
 from orbitshield import config
-from orbitshield.data import celestrak, spacetrack, synthetic, tle
+from orbitshield.data import celestrak, snapshot, spacetrack, synthetic, tle
 from orbitshield.data.degrade import degrade
 from orbitshield.models import Catalog, CatalogObject, Conjunction, ConjunctionList, ManeuverPlan
 from orbitshield.maneuver import planner
@@ -27,13 +27,18 @@ def load_catalog(source: str = "auto", path: str | None = None,
     "spacetrack_history" (the objects in norad_ids as they stood at as_of, from Space-Track's
     gp_history: downloaded once, then cached for good in data/cache/spacetrack/), or
     "file" (TLE file at `path`). Live sources are cached for config.DATA_REFRESH_HOURS.
+    With OFFLINE=1 (config.OFFLINE), "auto" returns the saved snapshot (data/snapshot.py) and never downloads.
     as_of: reference time for TLE ages; TLEs with epochs after it are ignored (historical replays).
     """
     if source == "spacetrack_history":
         if not norad_ids or as_of is None:
             raise ValueError('source="spacetrack_history" needs norad_ids and as_of')
+        if config.OFFLINE:  # cached history only: a range not cached yet raises instead of downloading
+            return spacetrack.load_history(norad_ids, as_of, fetch=_no_download)
         return spacetrack.load_history(norad_ids, as_of)
     if source == "auto":
+        if config.OFFLINE:
+            return snapshot.load()  # shortcut: as_of is ignored offline; replays use "spacetrack_history" (cached)
         if not spacetrack.has_credentials():
             log.warning("No Space-Track credentials in .env; using the CelesTrak groups")
             return celestrak.load_catalog(as_of=as_of)
@@ -47,6 +52,10 @@ def load_catalog(source: str = "auto", path: str | None = None,
             raise ValueError('source="file" needs a path')
         return tle.load_file(path, as_of=as_of)
     raise ValueError(f'unknown source {source!r}: use "auto", "spacetrack", "celestrak", "spacetrack_history" or "file"')
+
+
+def _no_download(*_args, **_kwargs):
+    raise RuntimeError("OFFLINE=1: this Space-Track history range is not cached; unset OFFLINE to download it once")
 
 
 def _load_auto(as_of: datetime | None) -> Catalog:

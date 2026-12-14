@@ -73,6 +73,9 @@ RESCREEN_REJECT_PC: float = PC_MANEUVER_TRIGGER
 DATA_REFRESH_HOURS: float = 2.0  # refresh CelesTrak at most this often; be polite
 DATA_CACHE_DIR: Path = REPO_ROOT / os.getenv("DATA_CACHE_DIR", "data/cache")
 DEGRADATION_SEED: int = 0  # robustness lab (data/degrade.py): same noise and drops every run
+# OFFLINE=1: engine.load_catalog() (source "auto", used by the API) reads data/snapshot/ and never downloads (M6.1)
+OFFLINE: bool = os.getenv("OFFLINE", "0").strip().lower() in ("1", "true", "yes")
+SNAPSHOT_DIR: Path = REPO_ROOT / "data" / "snapshot"
 STALE_TLE_DAYS: float = 30.0  # TLEs older than this are kept but counted as stale (decayed/lost objects)
 
 # --- Protected asset ---
