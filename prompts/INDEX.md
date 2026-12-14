@@ -13,6 +13,7 @@ One row per prompt, newest at the bottom. Edit only your own section (see README
 | [M-005](mani/M-005_2026-12-14_M1.1b-M1.2-M1.3_catalog-propagation-api.md) | 2026-12-14 | M1.1b, M1.2, M1.3 | catalog-propagation-api | done | [#4](https://github.com/manii376/orbitshield/pull/4), [#5](https://github.com/manii376/orbitshield/pull/5), [#6](https://github.com/manii376/orbitshield/pull/6) |
 | [M-006](mani/M-006_2026-12-14_shared_prompt-history.md) | 2026-12-14 | shared | prompt-history | done | [#7](https://github.com/manii376/orbitshield/pull/7) |
 | [M-007](mani/M-007_2026-12-14_M2.1-M2.4_screening-live-conjunctions.md) | 2026-12-14 | M2.1–M2.4 | screening-live-conjunctions | done | [#8](https://github.com/manii376/orbitshield/pull/8) |
+| [M-008](mani/M-008_2026-12-14_M3.1-M3.4_uncertainty-pc.md) | 2026-12-14 | fixes, M3.1–M3.4 | uncertainty-pc | done | [#9](https://github.com/manii376/orbitshield/pull/9) |
 
 ## teammate
 

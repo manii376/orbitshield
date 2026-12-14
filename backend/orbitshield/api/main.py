@@ -1,6 +1,6 @@
 """FastAPI app: the REST endpoints of PROJECT_CONTEXT.md Section 8.2.
 
-Live: /api/catalog (M1.3), /api/conjunctions (M2.4). Still mock, serving contracts/examples/
+Live: /api/catalog (M1.3), /api/conjunctions (M2.4, assessed with Pc since M3.3). Still mock, serving contracts/examples/
 (source "mock") until M4.4: maneuver and scenarios. Every live endpoint keeps ?mock=true.
 """
 
@@ -29,6 +29,7 @@ from orbitshield.models import (
     ScenarioList,
 )
 
+from orbitshield.risk.assess import assess_all
 from orbitshield.screening import screen
 
 log = logging.getLogger(__name__)
@@ -150,8 +151,8 @@ class ScreeningFailed(Exception):
 
 
 def run_screen(catalog: Catalog, asset_id: int, days: float, report_km: float) -> ConjunctionList:
-    """One full screen; the window starts when the catalog was loaded."""
-    return screen.conjunction_list(catalog, asset_id, catalog.generated_at, days, report_km)[0]
+    """One full screen plus Pc assessment; the window starts when the catalog was loaded."""
+    return assess_all(screen.conjunction_list(catalog, asset_id, catalog.generated_at, days, report_km)[0], catalog)
 
 
 class _Screens:

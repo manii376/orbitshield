@@ -1,7 +1,7 @@
 # OrbitShield: Project Context
 
 **AICUXORA 2027 · Space Technology track · Problem Statement 1**
-**Team:** Mani and teammate · **File version:** 1.2 · **Last updated:** 2026-12-14
+**Team:** Mani and teammate · **File version:** 1.3 · **Last updated:** 2026-12-14
 
 > This is the single source of truth for the project. Upload it, together with `progress/MANI_LOG.md` and `progress/TEAM_LOG.md`, at the start of every new Claude (chat) conversation. Claude Code reads `CLAUDE.md`, which points here.
 >
@@ -198,7 +198,7 @@ These live in `backend/orbitshield/config.py`. Change them only by agreement and
 | Δv search range | 0.005–1.0 m/s | impulsive burns |
 | Burn-time search | from 48 h before TCA up to 1 orbit before TCA, every quarter orbit | |
 | Max altitude change | 1 km | proxy for staying in the station-keeping box |
-| Protected asset | an ISRO Earth-observation satellite, Cartosat-3 preferred | NORAD ID to confirm on CelesTrak; development default ISS (25544) |
+| Protected asset | Cartosat-3 (catalog name "CARTOSAT 3", NORAD 44804) | ISRO Earth-observation satellite; ISS (25544) for testing via `?asset_id=25544` |
 | Data refresh | at most once every 2 hours, cached locally | be polite to CelesTrak |
 
 ### 5.3 Module design notes
@@ -317,7 +317,7 @@ Contract-first rule: both sides build against these shapes from day 1. Mani's AP
 
 | Item | Convention |
 | --- | --- |
-| Times | ISO 8601 UTC with `Z`, e.g. `2026-12-16T04:35:12Z` |
+| Times | ISO 8601 UTC with `Z` and exactly 3 decimals in every output, e.g. `2026-12-16T04:35:12.456Z`; inputs may have 0 or 3 decimals (the examples in `contracts/examples/` use 0). The conjunction `id` keeps whole seconds |
 | Distances | kilometres (`_km`) |
 | Speeds | km/s (`_kms`); Δv in m/s (`_ms`) |
 | Positions | Earth-fixed ECEF/ITRF, km (Cesium needs metres: multiply by 1000) |
@@ -769,6 +769,8 @@ Current status). Save this prompt in prompts/ and fill in its Result and INDEX.m
 | 2026-12-14 | Claude chat replaces ChatGPT as planning/prompting assistant; Claude Code still builds | One tool family for planning and building; agreed by Mani and teammate |
 | 2026-12-14 | Each person edits only their own log; this file changes through `[shared]` PRs | No merge conflicts on shared context |
 | 2026-12-14 | Every Claude Code prompt has an ID (M-###/A-###), is saved in prompts/ with its result and listed in prompts/INDEX.md | Traceable history of what was asked and what came out; agreed by Mani and teammate |
+| 2026-12-14 | Default protected asset: Cartosat-3 (NORAD 44804); ISS (25544) kept for testing via `?asset_id=25544` | NORAD ID confirmed in the Space-Track catalog (M-007); the demo story is about an ISRO satellite. Pending teammate's B0.2 sign-off |
+| 2026-12-14 | Output times always carry exactly 3 decimals (`...:52.456Z`); inputs may have 0 or 3 | TCAs are refined to 1 ms; a fixed width is simpler to parse and display. Pending teammate's B0.2 sign-off |
 
 ---
 

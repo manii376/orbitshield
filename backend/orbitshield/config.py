@@ -25,6 +25,7 @@ SCREEN_CHUNK_OBJECTS: int = 250  # candidates propagated together (7 days at 60 
 PC_MANEUVER_TRIGGER: float = 1e-4  # plan a burn when Pc >= this
 PC_MANEUVER_TARGET: float = 1e-6  # a burn must bring Pc_after <= this (100x margin)
 MONTE_CARLO_SAMPLES: int = 100_000
+MONTE_CARLO_MIN_PC: float = 1e-5  # below this, 100,000 samples expect < 1 hit: pc_mc stays null
 
 # --- Risk levels ---
 # HIGH: Pc >= 1e-4 · MEDIUM: 1e-6 <= Pc < 1e-4 · LOW: Pc < 1e-6
@@ -55,5 +56,6 @@ DATA_CACHE_DIR: Path = REPO_ROOT / os.getenv("DATA_CACHE_DIR", "data/cache")
 STALE_TLE_DAYS: float = 30.0  # TLEs older than this are kept but counted as stale (decayed/lost objects)
 
 # --- Protected asset ---
-# PLACEHOLDER: ISS (25544) during development; Cartosat-3 NORAD ID still to confirm on CelesTrak.
-ASSET_NORAD_ID: int = int(os.getenv("ASSET_NORAD_ID", "25544"))
+# Cartosat-3 (catalog name "CARTOSAT 3", NORAD 44804, confirmed in the Space-Track catalog, M-007).
+# ISS (25544) stays available for testing via ?asset_id=25544.
+ASSET_NORAD_ID: int = int(os.getenv("ASSET_NORAD_ID", "44804"))

@@ -10,6 +10,7 @@ from datetime import datetime
 from orbitshield import config
 from orbitshield.data import celestrak, spacetrack, tle
 from orbitshield.models import Catalog, Conjunction, ConjunctionList, ManeuverPlan
+from orbitshield.risk import assess as risk
 from orbitshield.screening import screen
 
 log = logging.getLogger(__name__)
@@ -54,8 +55,12 @@ def screen_asset(catalog: Catalog, asset_id: int, start: datetime,
 
 
 def assess(conjunction: Conjunction, catalog: Catalog) -> Conjunction:
-    """Fill covariance, encounter_plane, pc, pc_mc, risk_score, risk_level, confidence, briefing."""
-    raise NotImplementedError("Phase 3")
+    """Fill encounter_plane, pc (Foster 2D), pc_mc, risk_score and risk_level.
+
+    The covariance is built inside from the TLE ages (it is not a contract field). confidence and
+    briefing stay None until M4.1. Raises KeyError if an object is not in the catalog.
+    """
+    return risk.assess(conjunction, catalog)
 
 
 def plan_maneuver(conjunction: Conjunction, catalog: Catalog,
@@ -67,11 +72,12 @@ def plan_maneuver(conjunction: Conjunction, catalog: Catalog,
 def run_pipeline(asset_id: int, start: datetime, days: float = 7.0,
                  catalog: Catalog | None = None, age_offset_days: float = 0.0,
                  noise_km: float = 0.0, drop_fraction: float = 0.0) -> ConjunctionList:
-    """Load and screen in one call (assess joins in Phase 3).
+    """Load, screen and assess in one call.
 
     The last three parameters degrade the data for the robustness lab; until M5.1 they are only
     echoed in the result's "degradation" block.
     """
     catalog = catalog or load_catalog(as_of=None)
-    return screen.conjunction_list(catalog, asset_id, start, days, config.REPORT_THRESHOLD_KM,
-                                   age_offset_days, noise_km, drop_fraction)[0]
+    result = screen.conjunction_list(catalog, asset_id, start, days, config.REPORT_THRESHOLD_KM,
+                                     age_offset_days, noise_km, drop_fraction)[0]
+    return risk.assess_all(result, catalog)

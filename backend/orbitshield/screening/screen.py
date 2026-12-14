@@ -51,10 +51,14 @@ def screen(catalog: Catalog, asset_id: int, start: datetime, days: float = confi
     stats.candidates = len(cands)
     stats.seconds["prefilter"] = time.perf_counter() - t_start
 
-    times = time_grid(start, days, step_s)
-    secs = (times - times[0]) / np.timedelta64(1, "s")
-    t0 = times[0].astype(datetime).replace(tzinfo=timezone.utc)
-    jd0, fr0 = (float(x[0]) for x in julian(times[:1]))
+    # One extra coarse step before and after the window (rounded up to whole steps), so a minimum
+    # near either edge still has samples on both sides; only TCAs inside the window are reported.
+    window_s = days * 86400.0
+    n_steps = int(np.ceil(window_s / step_s - 1e-9)) + 2
+    t0 = start.astimezone(timezone.utc)
+    times = time_grid(t0 - timedelta(seconds=step_s), n_steps * step_s / 86400.0, step_s)
+    secs = (times - times[0]) / np.timedelta64(1, "s") - step_s  # seconds after the window start
+    jd0, fr0 = (float(x[0]) for x in julian(times[:1] + np.timedelta64(int(step_s * 1000), "ms")))
     (asset_sat,), asset_bad = satrecs([asset])
     tp = time.perf_counter()
     ra, va, _ = teme_states([asset_sat], asset_bad, times)
@@ -87,7 +91,7 @@ def screen(catalog: Catalog, asset_id: int, start: datetime, days: float = confi
         stats.seconds["search"] += time.perf_counter() - ts - refine_time[0]
         stats.seconds["refine"] += refine_time[0]
         by_id = {o.norad_id: o for o in objs}
-        events += [(e, by_id[e.norad_id]) for e in found]
+        events += [(e, by_id[e.norad_id]) for e in found if 0.0 <= e.tca_s <= window_s]
 
     conjunctions = []
     for e, obj in sorted(events, key=lambda x: x[0].tca_s):
@@ -117,7 +121,7 @@ def conjunction_list(catalog: Catalog, asset_id: int, start: datetime,
     asset = find_asset(catalog, asset_id)
     notes = (f"Screened {stats.candidates} of {stats.catalog_size} objects (altitude-band prefilter "
              f"±{config.PREFILTER_MARGIN_KM:g} km) over {days:g} days at {config.COARSE_STEP_S:g} s "
-             f"in {stats.seconds['total']:.1f} s. Pc not yet computed (Phase 3).")
+             f"in {stats.seconds['total']:.1f} s.")
     result = ConjunctionList(
         source=catalog.source, generated_at=datetime.now(timezone.utc).replace(microsecond=0), notes=notes,
         asset=AssetRef(norad_id=asset.norad_id, name=asset.name), window=Window(start_utc=start, days=days),

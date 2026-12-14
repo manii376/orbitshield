@@ -4,6 +4,7 @@ import json
 from datetime import datetime, timezone
 
 import pytest
+from conftest import ms_times
 from fastapi.testclient import TestClient
 
 from orbitshield import engine
@@ -14,7 +15,7 @@ client = TestClient(app)
 
 
 def example(name):
-    return json.loads((EXAMPLES_DIR / f"{name}.json").read_text(encoding="utf-8"))
+    return ms_times(json.loads((EXAMPLES_DIR / f"{name}.json").read_text(encoding="utf-8")))
 
 
 def assert_error(resp, status, code):
@@ -72,7 +73,7 @@ def test_unknown_route_uses_error_body():
 
 @pytest.mark.parametrize("path", [
     "/api/conjunctions?drop_fraction=2",
-    "/api/conjunctions?days=0",
+    "/api/conjunctions?asset_id=25544&days=0",
     "/api/catalog?asset_id=abc",
     "/api/conjunctions/x/maneuver?pc_target=0",
 ])
@@ -80,13 +81,9 @@ def test_bad_query_uses_error_body(path):
     assert_error(client.get(path), 422, "INVALID_REQUEST")
 
 
-@pytest.mark.parametrize("call", [
-    lambda: engine.assess(None, None),
-    lambda: engine.plan_maneuver(None, None),
-])
-def test_engine_stubs_not_implemented(call):
+def test_engine_stubs_not_implemented():
     with pytest.raises(NotImplementedError):
-        call()
+        engine.plan_maneuver(None, None)
 
 
 # --- live /api/catalog (M1.3), with the engine mocked ---
@@ -113,7 +110,7 @@ def live(monkeypatch):
 
 
 def test_live_catalog_shape_and_asset(live):
-    resp = client.get("/api/catalog")
+    resp = client.get("/api/catalog?asset_id=25544")
     assert resp.status_code == 200
     cat = Catalog.model_validate(resp.json())
     assert cat.source == Source.LIVE and cat.count == len(cat.objects) == 5
@@ -137,16 +134,16 @@ def test_mock_flag_returns_example(live):
 
 def test_catalog_cached_until_refresh_interval(live):
     calls, now = live
-    client.get("/api/catalog")
+    client.get("/api/catalog?asset_id=25544")
     client.get("/api/catalog?asset_id=90001")
     assert len(calls) == 1
     now[0] += 2 * 3600
-    client.get("/api/catalog")
+    client.get("/api/catalog?asset_id=25544")
     assert len(calls) == 2
 
 
 def test_catalog_is_gzipped(live):
-    resp = client.get("/api/catalog", headers={"Accept-Encoding": "gzip"})
+    resp = client.get("/api/catalog?asset_id=25544", headers={"Accept-Encoding": "gzip"})
     assert resp.headers["content-encoding"] == "gzip"
     assert Catalog.model_validate(resp.json())  # client decompresses transparently
 
@@ -156,7 +153,7 @@ def test_catalog_unavailable_is_503(monkeypatch):
         raise RuntimeError("No Space-Track data and no cache")
     monkeypatch.setattr(main.engine, "load_catalog", fail)
     monkeypatch.setattr(main, "live_catalog", main._LiveCatalog())
-    assert_error(client.get("/api/catalog"), 503, "CATALOG_UNAVAILABLE")
+    assert_error(client.get("/api/catalog?asset_id=25544"), 503, "CATALOG_UNAVAILABLE")
 
 
 # --- live /api/conjunctions (M2.4), with the catalog and the screen mocked ---
@@ -193,11 +190,11 @@ def finish(release):
 
 def test_conjunctions_in_progress_then_live(screening):
     release, calls = screening
-    resp = client.get("/api/conjunctions")
+    resp = client.get("/api/conjunctions?asset_id=25544")
     assert_error(resp, 503, "SCREENING_IN_PROGRESS")
     assert resp.headers["retry-after"] == "10"
     finish(release)
-    resp = client.get("/api/conjunctions")
+    resp = client.get("/api/conjunctions?asset_id=25544")
     assert resp.status_code == 200
     body = ConjunctionList.model_validate(resp.json())
     assert body.source == Source.LIVE and len(body.conjunctions) == 3
@@ -206,9 +203,9 @@ def test_conjunctions_in_progress_then_live(screening):
 
 def test_conjunctions_echo_degradation(screening):
     release, calls = screening
-    client.get("/api/conjunctions")
+    client.get("/api/conjunctions?asset_id=25544")
     finish(release)
-    body = client.get("/api/conjunctions?age_offset_days=2&noise_km=0.5&drop_fraction=0.1").json()
+    body = client.get("/api/conjunctions?asset_id=25544&age_offset_days=2&noise_km=0.5&drop_fraction=0.1").json()
     assert body["degradation"] == {"age_offset_days": 2.0, "noise_km": 0.5, "drop_fraction": 0.1}
     assert len(calls) == 1  # degradation does not change results (yet), so no new screen
 
@@ -217,13 +214,13 @@ def test_conjunctions_cache_key_includes_params_and_catalog_version(screening, l
     release, calls = screening
     _, now = live
     finish(release)
-    for url in ["/api/conjunctions", "/api/conjunctions?days=3", "/api/conjunctions?report_km=2"]:
+    for url in ["/api/conjunctions?asset_id=25544", "/api/conjunctions?asset_id=25544&days=3", "/api/conjunctions?asset_id=25544&report_km=2"]:
         client.get(url)
         finish(release)
     assert calls == [(25544, 7.0, 5.0), (25544, 3.0, 5.0), (25544, 7.0, 2.0)]
     now[0] += 2 * 3600  # catalog reload -> new version -> one new screen; the old result is served meanwhile
     release.clear()
-    assert client.get("/api/conjunctions").status_code == 200
+    assert client.get("/api/conjunctions?asset_id=25544").status_code == 200
     finish(release)
     assert len(calls) == 4
 
@@ -241,12 +238,12 @@ def test_conjunctions_failure_500_then_retry(live, monkeypatch):
         raise ValueError("boom")
 
     monkeypatch.setattr(main, "run_screen", failing)
-    assert client.get("/api/conjunctions").status_code == 503
+    assert client.get("/api/conjunctions?asset_id=25544").status_code == 503
     go.set()
     for job in list(main.screens.jobs.values()):
         job.exception(timeout=5)
-    assert_error(client.get("/api/conjunctions"), 500, "SCREENING_FAILED")
-    assert client.get("/api/conjunctions").status_code == 503  # retried
+    assert_error(client.get("/api/conjunctions?asset_id=25544"), 500, "SCREENING_FAILED")
+    assert client.get("/api/conjunctions?asset_id=25544").status_code == 503  # retried
 
 
 def test_conjunctions_mock_flag(screening):

@@ -67,6 +67,22 @@ def test_alpha5_catalog_numbers():
     assert tle.parse_norad_id("Z9999") == 339999
 
 
+# Real Space-Track TLE of BABY BIRD, NORAD 100893 (Alpha-5 "A0893"), epoch 13 Dec 2026.
+BABY_BIRD = ("1 A0893U 26227L   26347.69482320  .00003189  00000-0  16273-3 0  9998",
+             "2 A0893  97.4386  55.9108 0001874  90.6491 269.4958 15.17436286 11060")
+
+
+def test_alpha5_tle_parses_and_propagates():
+    r = tle.parse_record("BABY BIRD", *BABY_BIRD)
+    assert r.norad_id == 100893
+    sat = Satrec.twoline2rv(*BABY_BIRD)
+    assert sat.satnum == 100893 and sat.satnum_str == "A0893"
+    err, pos, _ = sat.sgp4(sat.jdsatepoch, sat.jdsatepochF + 1.0)
+    assert err == 0 and 6800 < sum(x * x for x in pos) ** 0.5 < 7000  # ~500 km SSO
+    cat = tle.build_catalog([r], Source.LIVE, AS_OF)
+    assert '"norad_id":100893' in cat.model_dump_json()  # always the full integer in JSON
+
+
 # --- object types and de-dup ---
 
 
@@ -109,7 +125,7 @@ def test_load_file_catalog():
     assert iss.tle_line1[18:32] == "19343.69339541"  # the 19350 TLE is after as_of
     assert iss.epoch_utc.isoformat() == "2019-12-09T16:38:29+00:00"
     assert iss.tle_age_days == 0.307  # contract example rounds this to 0.31
-    assert '"epoch_utc":"2019-12-09T16:38:29Z"' in iss.model_dump_json()
+    assert '"epoch_utc":"2019-12-09T16:38:29.000Z"' in iss.model_dump_json()
     assert objs[90001].object_type == ObjectType.DEBRIS
     assert objs[90003].object_type == ObjectType.ROCKET_BODY
     assert objs[90004].object_type == ObjectType.UNKNOWN  # no group, no SATCAT
