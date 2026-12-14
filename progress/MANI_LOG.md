@@ -12,10 +12,10 @@
 
 - **Last updated:** 2026-12-14
 - **Phase:** 0 (setup and contracts)
-- **Working on:** nothing yet; planning is complete
-- **Branch:** none
+- **Working on:** M0.1 done (branch protection: pending)
+- **Branch:** main
 - **Blocked by:** nothing
-- **Next up:** B0.1 register at space-track.org · M0.1 create the GitHub repo with the starter files · M0.2 backend skeleton · M0.3 stub endpoints
+- **Next up:** M0.2 backend skeleton · M0.3 stub endpoints · B0.1 register at space-track.org
 - **Contracts v1 signed off:** not yet (do this in B0.2)
 
 ## Requests for teammate
@@ -34,6 +34,24 @@
 ---
 
 ## Log entries (newest first)
+
+### 2026-12-14 · Phase 0 · M0.1 GitHub repo created
+
+**Task:** Create the GitHub repo with the starter files, add teammate as collaborator, protect `main`.
+**What was done:**
+- Pushed the starter kit to the existing empty private repo https://github.com/manii376/orbitshield (created earlier today).
+- Sanity checks before the first commit: all `contracts/examples/*.json` parse; no `.env`, tokens or passwords in the tree; `.gitignore` covers `.env`, `frontend/config.js`, `data/cache/`, `scenarios/raw/`.
+- Collaborator: collaborator already had write access (invite call returned 204, no new invite needed).
+
+**Outputs:** repo https://github.com/manii376/orbitshield, branch `main`.
+**Files changed:** none beyond the starter kit (first commit `[shared] Starter kit: project context, CLAUDE.md, logs, contracts`).
+**Tests / results:** JSON parse check passed for 4 contract files.
+**Decisions:** reused the existing empty repo instead of creating a new one.
+**Placeholders / assumptions:** branch protection: pending.
+**Issues:** none.
+**Next:** M0.2 backend skeleton.
+
+---
 
 ### 2026-12-14 · Phase 0 · Project planning and starter kit
 
