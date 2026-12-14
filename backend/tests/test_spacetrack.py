@@ -221,3 +221,48 @@ def test_corrupt_spacetrack_cache_raises(tmp_path):
     (tmp_path / "spacetrack" / "gp.json").write_text('[{"TLE_LINE1": "x"')  # truncated, but fresh
     with pytest.raises(RuntimeError, match="unreadable"):
         load(tmp_path, lambda url: gp_json())
+
+
+# --- M5.4 gp_history (historical replays) ---
+
+
+class HistoryFetch:
+    def __init__(self):
+        self.urls = []
+
+    def __call__(self, url):
+        self.urls.append(url)
+        return gp_json()
+
+
+def test_history_downloads_once_then_only_gaps(tmp_path):
+    fetch = HistoryFetch()
+    as_of = datetime(2019, 12, 12, tzinfo=timezone.utc)  # fixture epochs: 9 Dec (most), ISS up to 16 Dec 2019
+    cat = spacetrack.load_history([90001, 25544], as_of, fetch=fetch, cache_dir=tmp_path)
+    assert len(fetch.urls) == 1 and "/NORAD_CAT_ID/25544,90001/EPOCH/2019-12-02--2019-12-13/" in fetch.urls[0]
+    assert {o.norad_id for o in cat.objects} == {25544, 90001} and cat.generated_at == as_of
+    assert all(o.epoch_utc <= as_of for o in cat.objects) and "Downloaded 1 new epoch range" in cat.notes
+    again = spacetrack.load_history([25544, 90001], as_of + timedelta(hours=6), fetch=fetch, cache_dir=tmp_path)
+    assert len(fetch.urls) == 1 and "Downloaded" not in again.notes  # covered: no query (1 / lifetime)
+    later = spacetrack.load_history([25544, 90001], datetime(2019, 12, 17, tzinfo=timezone.utc), fetch=fetch,
+                                    cache_dir=tmp_path)
+    assert len(fetch.urls) == 2 and "/EPOCH/2019-12-13--2019-12-18/" in fetch.urls[1]  # only the new days
+    iss = next(o for o in later.objects if o.norad_id == 25544)
+    assert iss.epoch_utc.day == 16  # the newest ISS set by then
+    data = json.loads(spacetrack.history_path([25544, 90001], tmp_path).read_text())
+    assert data["start"] == "2019-12-02" and data["end"] == "2019-12-18"
+    assert len(data["rows"]) == len({r["TLE_LINE1"] for r in data["rows"]})  # no duplicates after the merge
+    earlier = spacetrack.load_history([25544, 90001], datetime(2019, 11, 25, tzinfo=timezone.utc), fetch=fetch,
+                                      cache_dir=tmp_path)
+    assert "/EPOCH/2019-11-15--2019-12-02/" in fetch.urls[2]
+    assert earlier.count == 0 and "No element set at or before as_of for: 25544, 90001" in earlier.notes
+
+
+def test_history_bad_response_and_engine_arguments(tmp_path):
+    with pytest.raises(RuntimeError, match="unexpected gp_history response"):
+        spacetrack.load_history([25544], NOW, fetch=lambda url: '{"error": "rate limit"}', cache_dir=tmp_path)
+    assert not spacetrack.history_path([25544], tmp_path).exists()  # nothing cached
+    with pytest.raises(ValueError):
+        engine.load_catalog("spacetrack_history", as_of=NOW)
+    with pytest.raises(ValueError):
+        engine.load_catalog("spacetrack_history", norad_ids=[25544])

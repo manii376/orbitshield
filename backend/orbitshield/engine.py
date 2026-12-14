@@ -19,14 +19,20 @@ log = logging.getLogger(__name__)
 
 
 def load_catalog(source: str = "auto", path: str | None = None,
-                 as_of: datetime | None = None) -> Catalog:
+                 as_of: datetime | None = None, norad_ids: list[int] | None = None) -> Catalog:
     """Load the object catalog (TLEs).
 
     source: "auto" (default: Space-Track if credentials are in .env, otherwise CelesTrak),
-    "spacetrack" (full on-orbit catalog), "celestrak" (active + 3 debris groups), or
+    "spacetrack" (full on-orbit catalog), "celestrak" (active + 3 debris groups),
+    "spacetrack_history" (the objects in norad_ids as they stood at as_of, from Space-Track's
+    gp_history: downloaded once, then cached for good in data/cache/spacetrack/), or
     "file" (TLE file at `path`). Live sources are cached for config.DATA_REFRESH_HOURS.
     as_of: reference time for TLE ages; TLEs with epochs after it are ignored (historical replays).
     """
+    if source == "spacetrack_history":
+        if not norad_ids or as_of is None:
+            raise ValueError('source="spacetrack_history" needs norad_ids and as_of')
+        return spacetrack.load_history(norad_ids, as_of)
     if source == "auto":
         if not spacetrack.has_credentials():
             log.warning("No Space-Track credentials in .env; using the CelesTrak groups")
@@ -40,7 +46,7 @@ def load_catalog(source: str = "auto", path: str | None = None,
         if path is None:
             raise ValueError('source="file" needs a path')
         return tle.load_file(path, as_of=as_of)
-    raise ValueError(f'unknown source {source!r}: use "auto", "spacetrack", "celestrak" or "file"')
+    raise ValueError(f'unknown source {source!r}: use "auto", "spacetrack", "celestrak", "spacetrack_history" or "file"')
 
 
 def _load_auto(as_of: datetime | None) -> Catalog:
@@ -97,10 +103,15 @@ def plan_maneuver(conjunction: Conjunction, catalog: Catalog,
     return planner.plan(conjunction, catalog, pc_target)
 
 
-def run_pipeline(asset_id: int, start: datetime, days: float = 7.0,
+def run_pipeline(asset_id: int, start: datetime | None = None, days: float = 7.0,
                  catalog: Catalog | None = None, age_offset_days: float = 0.0,
-                 noise_km: float = 0.0, drop_fraction: float = 0.0) -> ConjunctionList:
+                 noise_km: float = 0.0, drop_fraction: float = 0.0,
+                 as_of: datetime | None = None) -> ConjunctionList:
     """Load, screen and assess in one call.
+
+    as_of: analysis time for historical replays. Without a catalog, the default source is loaded as it
+    stood then (epochs after as_of ignored, ages relative to as_of); start defaults to as_of, else to the
+    catalog's generated_at.
 
     The last three parameters degrade the data for the robustness lab (data/degrade.py, seeded):
     age_offset_days is added to every TLE age for the uncertainty model; noise_km is a Gaussian
@@ -108,7 +119,8 @@ def run_pipeline(asset_id: int, start: datetime, days: float = 7.0,
     drop_fraction removes that fraction of objects (never the asset). The result's "degradation"
     block gives the values applied. To plan a manoeuvre on a degraded result, use degraded_catalog().
     """
-    catalog = catalog or load_catalog(as_of=None)
+    catalog = catalog or load_catalog(as_of=as_of)
+    start = start or as_of or catalog.generated_at
     result, _, degraded = screen.conjunction_list(catalog, asset_id, start, days, config.REPORT_THRESHOLD_KM,
                                                   age_offset_days, noise_km, drop_fraction)
     return risk.assess_all(result, degraded)
