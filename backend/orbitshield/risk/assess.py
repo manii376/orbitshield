@@ -8,14 +8,15 @@ Steps for one conjunction:
 4. Monte Carlo cross-check when Pc >= config.MONTE_CARLO_MIN_PC, with N adapted to Pc (risk/pc.py).
 5. Risk score and level per PROJECT_CONTEXT.md Section 5.2; confidence and briefing (M4.1).
 
-Confidence (0-1), Mani's formula:
-    confidence = 1 / (1 + (age1 + age2) / A) × 1 / (1 + (σ_in / max(miss, HBR)) / S)
-- age1, age2: both TLE ages at TCA in days (negative -> 0): how far each TLE is propagated.
-- σ_in: combined 1-sigma in-track uncertainty, √(σ_in1² + σ_in2²), the largest error axis.
-- A = config.CONFIDENCE_AGE_SCALE_DAYS (10 d), S = config.CONFIDENCE_SIGMA_SCALE (20).
-Each factor is 1 for perfect data and halves at its scale, so confidence is in (0, 1] and falls
-whenever either TLE gets older or the uncertainty grows relative to the miss. A large σ_in/miss
-also means Pc is in the "dilution region", where a lower Pc can come from worse data.
+Confidence (0-1): how much the tracking data can be trusted (M4.1, re-scaled in M-010):
+    confidence = 1 / (1 + σ_in / σ½)
+- σ_in: combined 1-sigma in-track uncertainty at TCA, √(σ_in1² + σ_in2²), from the calibrated model
+  (calibration.json), so it grows with each object's TLE age at TCA (the largest error axis).
+- σ½: σ_in for two low-regime TLEs both config.CONFIDENCE_HALF_AGE_DAYS (3) days old (~9 km), where
+  confidence is 0.5. Low regime (perigee < 600 km, e.g. Cartosat-3): both TLEs 1 day old -> ~0.89,
+  3 days -> 0.50, 7 days -> ~0.16. Higher orbits keep their TLE accuracy longer, so the same ages give
+  higher confidence there.
+Strictly decreasing in σ_in, so in either TLE age; always in (0, 1].
 """
 
 import logging
@@ -55,11 +56,16 @@ def risk_level(pc: float | None, hours_to_tca: float) -> RiskLevel:
     return RiskLevel.MEDIUM if pc >= config.RISK_MEDIUM_PC else RiskLevel.LOW
 
 
-def confidence(age1_days: float, age2_days: float, sigma_in_track_km: float, miss_km: float) -> float:
-    """See the module docstring: falls with both TLE ages and with in-track sigma / miss."""
-    ages = max(0.0, age1_days) + max(0.0, age2_days)
-    ratio = sigma_in_track_km / max(miss_km, config.HARD_BODY_RADIUS_KM)
-    return 1.0 / (1.0 + ages / config.CONFIDENCE_AGE_SCALE_DAYS) / (1.0 + ratio / config.CONFIDENCE_SIGMA_SCALE)
+def half_confidence_sigma_km() -> float:
+    """σ½: combined in-track sigma of two low-regime TLEs, each CONFIDENCE_HALF_AGE_DAYS old."""
+    params = load_params()
+    low = params["regime_boundary_perigee_km"] - 1.0
+    return math.sqrt(2.0) * float(sigmas(config.CONFIDENCE_HALF_AGE_DAYS, low, params)[0][1])
+
+
+def confidence(sigma_in_track_km: float) -> float:
+    """See the module docstring: 1 / (1 + σ_in / σ½)."""
+    return 1.0 / (1.0 + max(0.0, sigma_in_track_km) / half_confidence_sigma_km())
 
 
 def state_at(obj: CatalogObject, t: datetime):
@@ -91,7 +97,7 @@ def assess_states(conjunction: Conjunction, s1, s2, monte_carlo: bool = True) ->
                  conjunction.id, pc, mc.pc, mc.hits, mc.samples, *mc.ci95, mc.pc / pc, inside)
     major, minor, angle = ellipse(plane.cov)
     sig_in = math.hypot(sigmas(age1, perigee1)[0][1], sigmas(age2, perigee2)[0][1])
-    conf = round(confidence(age1, age2, sig_in, conjunction.miss_distance_km), 3)
+    conf = round(confidence(sig_in), 3)
     level = risk_level(pc, conjunction.hours_to_tca)
     return conjunction.model_copy(update={
         "pc": pc, "pc_method": "foster2d", "pc_mc": pc_mc,
