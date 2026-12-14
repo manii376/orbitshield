@@ -10,27 +10,25 @@
 
 *(Overwrite this block at every update.)*
 
-- **Last updated:** 2026-12-14
-- **Phase:** 3 done (uncertainty and collision probability); Phase 4 (risk ranking and maneuver planning) next
-- **Working on:** nothing in progress; last prompt M-008 (fixes + M3.1–M3.4)
-- **Branch:** none (mani/M3-uncertainty-pc merged)
+- **Last updated:** 2026-12-15
+- **Phase:** 4 done (risk ranking, briefings, manoeuvre planner, live endpoints); Phase 5 (robustness and performance) next
+- **Working on:** nothing in progress; last prompt M-009 (MC fix + M4.1–M4.4)
+- **Branch:** none (mani/M4-risk-maneuver merged)
 - **Blocked by:** nothing
-- **Contracts v1 signed off:** not yet (B0.2). Pending with it: three contract changes (`load_catalog` default `auto`; default asset Cartosat-3 44804; output times with exactly 3 decimals). See Notes for teammate.
+- **Contracts v1 signed off:** not yet (B0.2). Pending with it: four contract changes (`load_catalog` default `auto`; default asset Cartosat-3 44804; output times with exactly 3 decimals; signed `delta_v_ms`). See Notes for teammate.
 - **Next 3 tasks:**
-  1. **M4.1 Confidence and briefings.**
-     - What: a documented `confidence` formula (0–1) that falls with TLE age at TCA (both objects), with how much Pc depends on the uncertainty model (e.g. Pc's sensitivity to scaling the covariance: the dilution region), and with missing data. Template `briefing` sentences in the Section 8.3.2 style ("1 in N", threshold, recommendation).
-     - Score and level already exist (M3.3, `risk/assess.py`); M4.1 adds confidence and briefing and fills them in `assess`.
-     - Depends on: M3.3 outputs (pc, encounter_plane, ages); M4.2 for the burn recommendation in the briefing (use a placeholder sentence until then).
-  2. **M4.2 Maneuver planner.**
-     - What: search burn time (48 h before TCA to 1 orbit before, every quarter orbit) × direction (in-track first, then radial, cross-track) × Δv (0.005–1.0 m/s).
-     - Each option uses the delta method: two-body + J2 `solve_ivp` from the asset's state at burn time with and without the burn, and the difference added to the SGP4 trajectory. Then the new miss and Pc are computed with `risk/pc.py`.
-     - Pick the smallest Δv with Pc_after ≤ 1e-6; fill `options` and `recommended`.
-     - Depends on: M3.3 (`encounter_plane`, `foster_pc`, covariances at TCA).
-  3. **M4.3 Re-screen and constraints.**
-     - What: re-screen the post-burn asset trajectory against the candidates; reject options that create new conjunctions above the trigger; check the altitude change against 1 km; plan the return burn after TCA; fill `secondary_conjunctions`, `constraints` and `return_burn`.
-     - Depends on: M4.2 and the M2.2 `screen_trajectories` core (it takes arbitrary asset arrays).
-  - After these: M4.4 `/api/conjunctions/{id}/maneuver` and `/api/scenarios` live.
-- **Also open (both):** B0.1 Space-Track registration for teammate, if not done; B0.2 contracts v1 sign-off (with the three pending changes).
+  1. **M5.1 Robustness.**
+     - What: make the `degradation` parameters real (TLE age inflation, dropped objects, noise) and handle bad input: stale or missing TLEs, SGP4 errors, decayed objects, empty screens, a planner with no burn time before TCA (already a 422).
+     - Fill `confidence` for missing data. Add tests per failure path.
+     - Depends on: M4 (done); teammate's A4.2 scenarios for realistic degraded inputs.
+  2. **M5.3 Performance and caching.**
+     - What: cut the ~75 s Cartosat-3 screen (profile the prefilter and chunked SGP4; cache candidate propagations across requests for the same catalog version) and keep the manoeuvre plan under 10 s (now 11–13 s, so the endpoint answers 503 once). The re-screen already skips Brent on far brackets.
+     - Pre-plan the top events in the background after each screen, so the first manoeuvre request is a cache hit.
+     - Depends on: nothing.
+  3. **M6.1 Freeze.**
+     - What: freeze the engine and API for the demo: final contract sign-off (B0.2 with the four pending changes and a `[shared]` PROJECT_CONTEXT.md update, including Section 14 rows for the MC defaults), a frozen catalog snapshot for offline demos, and a README run section.
+     - Depends on: teammate's sign-off; M5.1 and M5.3.
+- **Also open (both):** B0.1 Space-Track registration for teammate, if not done; B0.2 contracts v1 sign-off (with the four pending changes).
 
 ## Requests for teammate
 
@@ -75,10 +73,194 @@
   1. Default asset Cartosat-3 (44804) instead of the ISS (PROJECT_CONTEXT.md 5.2 and Section 14, v1.3).
   2. Output times with exactly 3 decimals (Section 8.1 and Section 14, v1.3).
   3. Earlier proposal: `engine.load_catalog(source: str = "celestrak", ...)` becomes `load_catalog(source: str = "auto", ...)` (Section 8.4). `"auto"` uses Space-Track when credentials are in `.env`, otherwise CelesTrak; `"spacetrack"` is a new explicit value. Your planned `source="file"` calls are unchanged. Details are in my M1.1b log entry. Once you approve, a `[shared]` PR updates Section 8.4.
-
+  4. New (M-009): `ManeuverPlan.recommended.delta_v_ms`, `options[].delta_v_ms` and `return_burn.delta_v_ms` are signed along `direction` (+ prograde / outward / orbit-normal); `total_delta_v_ms` is the sum of magnitudes (Section 8.3.3). Details are in my M4.2 entry.
+- **Manoeuvre endpoint is live (M4.4, prompt M-009): A4.1 can switch to LIVE.** `GET /api/conjunctions/{id}/maneuver?pc_target=1e-6` returns a real `ManeuverPlan` with `source: "live"` for any conjunction `id` from the current `/api/conjunctions` result (any asset already screened).
+  - Responses:
+    - 200: the plan (cached per id and pc_target).
+    - 503 `PLANNING_IN_PROGRESS` with `Retry-After: 10`: planning takes ~11–13 s for Cartosat-3, so the first request usually gets this. Show "planning…" and retry; the second request ~3 s later gets the plan.
+    - 422 `NO_MANEUVER_NEEDED`: Pc is already ≤ pc_target (most LOW events). Show "no burn needed", not an error.
+    - 422 `NO_FEASIBLE_MANEUVER`: no burn up to 1 m/s passes all checks (e.g. TCA less than one orbit away). Show the message.
+    - 404 `CONJUNCTION_NOT_FOUND`: id not in a current screen (e.g. after the 2-hourly catalog reload); refetch `/api/conjunctions`.
+    - 500 `PLANNING_FAILED`: the next request retries.
+    - `?mock=true` still returns the example plan.
+  - `delta_v_ms` is **signed** along `direction`: + prograde / outward / orbit-normal, − the opposite. The return burn is usually negative. `total_delta_v_ms` is the sum of magnitudes. This is a contract clarification for B0.2 (proposal in my M4.2 entry).
+  - `trajectory_before` / `trajectory_after`: ECEF km every 60 s from the burn to TCA + 1 orbit (~2,975 points each for Cartosat-3), same timestamps, so they can be drawn as two polylines or diffed.
+  - `secondary_conjunctions`: other close approaches ≤ 5 km after the burn, fully assessed (pc, level, briefing).
+- **`confidence` and `briefing` are now filled on every conjunction (M4.1).** Briefing example: "MEDIUM risk: CZ-4C DEB passes 1.34 km from CARTOSAT 3 at 03:50 UTC on 18 Dec 2026, in 81.0 h. Collision probability 1.4e-5 (about 1 in 72,000). Monitor; an optional burn is available. Confidence is low (0.35): wait for fresher tracking data before deciding." Below 1e-10 it says "below 1 in 10 billion". Most real events have confidence 0.2–0.4 (TLEs days old, in-track sigmas of tens of km).
+- **`pc_mc` is now a number whenever Pc ≥ 1e-6** (was 1e-5), from an adaptive 100,000–20,000,000-sample Monte Carlo.
+- **Scenarios are read from `scenarios/output/*.json` (your A4.2 output goes there).** Each file is one `ScenarioDetail` (`{scenario, conjunctions, maneuvers}`), the name is the file name without `.json` (letters, digits, `-`, `_`). `/api/scenarios` lists them with `source: "scenario"`; an invalid file is skipped in the list (and logged) and returns 500 `SCENARIO_INVALID` on its own. While the folder has no `.json` files, both endpoints return the contract examples with `source: "mock"`, as before. Nothing in `scenarios/` was changed.
 ---
 
 ## Log entries (newest first)
+
+### 2026-12-15 · Phase 4 · M4.4 Live manoeuvre and scenario endpoints (prompt M-009)
+
+**Task:** `GET /api/conjunctions/{id}/maneuver` returns the real plan; `/api/scenarios` reads `scenarios/output/`; `engine.plan_maneuver` per Section 8.4.
+**What was done:**
+- `engine.plan_maneuver(conjunction, catalog, pc_target)` calls `maneuver/planner.plan`. It raises `NoManeuverNeeded` or `NoFeasibleManeuver` (both `ValueError`).
+- `api/main.py`:
+  - Every finished screen registers its conjunctions in `conjunction_index` (id → conjunction, catalog), so any asset already screened can be planned.
+  - Manoeuvre endpoint:
+    - 404 for an unknown id; 422 `NO_MANEUVER_NEEDED` before any work when Pc ≤ pc_target.
+    - Otherwise one background planner worker, cached by (id, pc_target). The request waits up to 8 s (`PLAN_WAIT_S`), then answers 503 `PLANNING_IN_PROGRESS` with `Retry-After: 10`.
+    - `NoFeasibleManeuver` gives 422 `NO_FEASIBLE_MANEUVER` (cached: it is deterministic). Other errors give 500 `PLANNING_FAILED` (not cached: retried).
+    - `?mock=true` kept.
+  - Scenarios: each `scenarios/output/<name>.json` is validated as `ScenarioDetail`. Names must match `[A-Za-z0-9_-]+` (no paths from the URL). Invalid files are skipped in the list (with a warning) and give 500 `SCENARIO_INVALID` on their own. With no files: the contract examples, `source: "mock"`.
+**Outputs:** live server on port 8765, Cartosat-3: `/api/conjunctions` 200 after 80 s (17 events). GYEONGGISAT-2A's maneuver gave 422 `NO_MANEUVER_NEEDED`. CZ-4C gave 503 `PLANNING_IN_PROGRESS` at 8.0 s, then 200 `live` at 11.1 s, the same plan as below. `/api/scenarios` gave `mock` (the folder is empty).
+**Files changed:** `backend/orbitshield/api/main.py`, `engine.py`, `backend/tests/test_api.py`
+**Tests / results:** +6 API tests: in progress → live and cached per pc_target, not needed, infeasible/failed/retried, unknown id and mock, screen indexing, scenario files (valid, broken, names). An autouse fixture points the API at an empty temporary scenarios folder, so teammate's real files can't change the mock tests. The old "plan_maneuver not implemented" test was removed.
+**Decisions:** the 503 pattern is the same as screening's. One planner worker: plans are CPU-bound and the screen uses its own worker.
+**Placeholders / assumptions:** `PLAN_WAIT_S = 8` s (the prompt says "if it takes more than 10 s"; 8 s leaves margin for HTTP overhead).
+**Issues:** planning takes 11–13 s on Cartosat-3, so the first request always gets one 503 (M5.3: pre-plan the top events after each screen).
+**Next:** M5.1.
+
+---
+
+### 2026-12-15 · Phase 4 · M4.3 Re-screen, constraints, return burn (prompt M-009)
+
+**Task:** Re-screen the burned trajectory over the whole window from cached candidate data; altitude constraint; return burn; trajectories; plan briefing.
+**What was done:**
+- `screening/screen.py` keeps a `NearCache` per asset after every screen: every candidate sample within 300 km (`RESCREEN_RADIUS_KM`) plus the gate distance of the asset, with the asset's own states.
+- `screening/rescreen.py` replaces only the asset positions and re-runs the closest-approach rule (range-rate sign change, gate, Hermite + Brent) on those rows. A vectorised straight-line pre-check skips Brent on brackets that can't come within 5 + 2 km. That cut the re-screen from 37 s to < 1 s per call, with the same events.
+- The cache is valid while the burned trajectory stays within 300 − 5 km of the screened one. The planner checks this (largest displacement on the CZ-4C plan: 37 km).
+- `maneuver/planner._verify`, for each candidate, in Δv order:
+  1. The non-linear delta (two-body + J2 pair from the burn) is added to SGP4.
+  2. Pc against the secondary is recomputed.
+  3. Altitude change (max radial offset until the return burn) ≤ 1 km.
+  4. Return burn half an orbit after TCA, opposite in-track. Δa is measured exactly at the burn point and removed at the return point, comparing osculating values at one position so J2 short-period terms cancel. A first version compared the two trajectories and gave −0.104 m/s for a +0.0707 m/s burn; now −0.0708.
+  5. Re-screen of the whole window, with the return burn included.
+- New events (not the same pass of the same object within 600 s in the unburned re-screen) with Pc ≥ `RESCREEN_REJECT_PC` reject the candidate. The next one is tried, up to 10 per Δv value and 40 in total.
+- `secondary_conjunctions`: every other approach ≤ 5 km after the burn, fully assessed (Pc, MC, briefing).
+- `trajectory_before` / `trajectory_after`: ECEF km every 60 s from the burn to TCA + 1 orbit.
+- Plan briefing in the contract-example style: burn, Pc before → after, miss after, other approaches and the worst Pc among them, altitude change against the limit, return burn and total.
+**Outputs (real CZ-4C plan, below in M4.2):** return burn −0.0708 m/s at 2026-12-18 04:37:50Z; altitude change 0.255 km (limit 1 km); 8 secondary conjunctions, worst Pc 3.3e-6.
+**Files changed:** `backend/orbitshield/screening/screen.py`, `screening/rescreen.py` (new), `maneuver/planner.py`, `config.py`
+**Tests / results:** the re-screen reproduces the screened planted conjunction (TCA < 1 s, miss < 10 m); the end-to-end planner test checks the return burn, total, constraints and trajectories (see M4.2).
+**Decisions:**
+- **New-conjunction rule (differs from the prompt, please review):** the prompt says to reject a burn that creates a new conjunction with Pc ≥ pc_target (1e-6). On real data that rejected every burn: 16 of the 30 candidates checked were rejected for "new" events at 1e-6–3e-5.
+  - With days-old TLEs, any pass within 5 km of a large-sigma object has Pc ~1e-6–1e-5 (dilution region). The unburned trajectory already has 7 such events in the window, and moving the asset a few km along-track trades some for others.
+  - New config `RESCREEN_REJECT_PC` = `PC_MANEUVER_TRIGGER` (1e-4): a dodge must not create a conflict that would itself need a burn. Lower new events are listed in `secondary_conjunctions`, and the plan briefing gives the worst one.
+  - Setting `RESCREEN_REJECT_PC = PC_MANEUVER_TARGET` restores the literal rule; with it, CZ-4C has no feasible plan (422 `NO_FEASIBLE_MANEUVER`).
+- The return burn restores the semi-major axis; it does not undo the phase drift accumulated before it.
+**Placeholders / assumptions:** `SAME_EVENT_S = 600` s for matching a pass before and after the burn; `MAX_PER_LEVEL = 10`, `MAX_VERIFIED = 40`.
+**Issues:** none open.
+**Next:** M4.4.
+
+---
+
+### 2026-12-15 · Phase 4 · M4.2 Manoeuvre planner (prompt M-009)
+
+**Task:** Impulsive-burn search by burn time × direction × Δv with the delta method; smallest Δv meeting pc_target.
+**What was done:**
+- `maneuver/delta.py`: two-body + J2 (DOP853, rtol 1e-11, atol 1e-10).
+  - `delta(r, v, dv, t)` integrates the nominal and burned states together and returns the difference, which is added to SGP4.
+  - `stm` gives the state transition matrix by central differences.
+- `maneuver/planner.plan`:
+  - Burn times: max(window start, TCA − 48 h) to TCA − 1 orbit, every quarter orbit (118 for CZ-4C).
+  - Directions: ±in-track, ±radial, ±cross-track (RIC at the burn).
+  - Δv: 25 log-spaced values 0.005–1.0 m/s (`DELTA_V_GRID_POINTS`).
+  - Search: every combination is evaluated with the linear STM (9,204 Foster evaluations, ~3 s): new TCA state, miss and Pc with the same covariances.
+  - Candidates meeting pc_target are verified in order of Δv, then altitude change, then later burn, with the non-linear delta method (M4.3).
+  - Recommended = first verified; its `pc_after` and miss are the non-linear values.
+  - `options` = the 25-value sweep at the chosen time and direction (linear values; the chosen row uses the non-linear ones), each with `meets_target`.
+- Pc ≤ pc_target gives `NoManeuverNeeded` (422 in the API).
+**Outputs, real CZ-4C DEB (37567) plan (Cartosat-3, TCA 2026-12-18 03:50:26.734Z, miss 1.343 km), planned in 12.8 s:**
+
+| Field | Value |
+| --- | --- |
+| Burn | 2026-12-16 03:50:26.734Z (48.0 h before TCA), in-track prograde |
+| Δv | +0.0707 m/s |
+| Pc before → after | 1.39e-5 → 4.90e-7 (linear estimate 2.91e-7) |
+| Miss after | 13.776 km |
+| Return burn | −0.0708 m/s at 2026-12-18 04:37:50.280Z |
+| Total Δv | 0.1415 m/s |
+| Altitude change | 0.255 km (limit 1 km, within station-keeping) |
+| Secondary conjunctions | 8: SBSS (USA 216) 8.0e-95, GYEONGGISAT-2A 3.2e-19, SATELIOT_8 2.3e-11, OBJECT A 4.0e-26, CELTEE 1 1.8e-10, NUSAT-64 2.4e-6, ELECTRON KICK STAGE R/B 3.3e-6, SPRITE 1.7e-6 |
+| Trajectories | 2,975 points each |
+
+- Options: Δv 0.0567 m/s gives 1.08e-6 (just misses the target); 0.0882 gives 3.8e-8; 0.110 gives 1.5e-9.
+**Files changed:** `backend/orbitshield/maneuver/delta.py` (new), `maneuver/planner.py` (new), `config.py` (`DELTA_V_GRID_POINTS`)
+**Tests / results:**
+- Delta method:
+  - Zero Δv gives exactly zero change.
+  - A 1 cm/s prograde burn on a circular 500 km orbit drifts 3·Δv·t within 10% after 5, 10 and 20 orbits (measured ratio 0.996).
+  - The STM agrees with the non-linear delta within 0.1%.
+- Planner on a planted 0.1 km conjunction (Pc > 1e-4):
+  - The plan validates against the contract and meets the target.
+  - `options` is consistent with `recommended`; return burn opposite and of similar size; altitude ≤ 1 km; trajectories at 60 s and ECEF.
+  - Pc ≤ target raises `NoManeuverNeeded`; TCA < 1 orbit away raises `NoFeasibleManeuver`.
+**Decisions:**
+- **Contract proposal (Section 8.5, for B0.2): `delta_v_ms` is signed along `direction`** (+ prograde / outward / orbit-normal). The contract has one `direction` enum without a sign, and a return burn must be able to say "retrograde". The contract example (0.042) stays valid. `total_delta_v_ms` = |burn| + |return|.
+- The linear STM is only used to rank candidates; every reported number is non-linear. The linear estimate is ~40% optimistic for CZ-4C (2.9e-7 vs 4.9e-7). That matters only near the target, where the non-linear check rejects a candidate and the next is tried.
+**Placeholders / assumptions:** impulsive burns; the asset's covariance at TCA is unchanged by the burn (same TLE age); J2 only in the delta model (drag ignored over ≤ 3 days).
+**Issues:** none open.
+**Next:** M4.3.
+
+---
+
+### 2026-12-15 · Phase 4 · M4.1 Confidence and briefings (prompt M-009)
+
+**Task:** A documented, monotonic, bounded `confidence`; template briefings; filled on every assessed conjunction.
+**What was done:**
+- `risk/assess.confidence` = 1/(1 + (age₁ + age₂)/A) × 1/(1 + (σ_in / max(miss, HBR))/S).
+  - age = each TLE's age at TCA in days, clamped ≥ 0.
+  - σ_in = combined in-track sigma (km), the hypot of both objects' in-track sigmas.
+  - A = 10 days (`CONFIDENCE_AGE_SCALE_DAYS`), S = 20 (`CONFIDENCE_SIGMA_SCALE`). Fresh data and a sigma small against the miss give 1; ages summing to 10 days halve it; so does an in-track sigma 20× the miss.
+  - Strictly decreasing in each age and in σ_in, increasing in miss, always in (0, 1].
+- `briefing/templates.py`: conjunction briefing = level, secondary, miss, TCA (short UTC), hours to go, Pc as "about 1 in N" (2 significant figures; below 1e-10 "below 1 in 10 billion"), "above the 1e-4 threshold" when it is, then the action line:
+  - Pc ≥ 1e-4: "Burn recommended: <plan summary>" ("open the manoeuvre planner" when no plan is attached; conjunction lists don't plan every event).
+  - 1e-6 ≤ Pc < 1e-4: "Monitor; an optional burn is available."
+  - Pc < 1e-6: "No action needed."
+  - Confidence < 0.4 adds "Confidence is low (0.31): wait for fresher tracking data before deciding."
+**Outputs, the 2 example briefings (real run):**
+- CZ-4C: "MEDIUM risk: CZ-4C DEB passes 1.34 km from CARTOSAT 3 at 03:50 UTC on 18 Dec 2026, in 81.0 h. Collision probability 1.4e-5 (about 1 in 72,000). Monitor; an optional burn is available. Confidence is low (0.35): wait for fresher tracking data before deciding."
+- GYEONGGISAT-2A (the deceptive miss: 2.29 km but Pc 5.0e-20): "LOW risk: GYEONGGISAT-2A passes 2.29 km from CARTOSAT 3 at 19:30 UTC on 16 Dec 2026, in 48.6 h. Collision probability is below 1 in 10 billion. No action needed."
+**Files changed:** `backend/orbitshield/risk/assess.py`, `briefing/templates.py` (new), `config.py`
+**Tests / results:** +17 in `test_briefing.py`:
+- Confidence: bounded on 500 random inputs; monotonic in each age, sigma and miss; the two half-points.
+- Briefings: 1-in-N formatting and the 1e-10 floor; the contract-example sentence; the action line at each Pc boundary; low confidence.
+- The planted-conjunction assess test now checks that confidence and briefing are filled.
+**Decisions:** confidence uses the in-track sigma (the dominant TLE error) relative to the miss, not the full covariance; simple and explainable in a demo.
+**Placeholders / assumptions:** `# PLACEHOLDER:` A = 10 days and S = 20 are judgement values, not calibrated.
+**Issues:** most real events have confidence 0.2–0.4, so they carry the low-confidence line; that matches days-old TLEs with 20–30 km in-track sigmas.
+**Next:** M4.2.
+
+---
+
+### 2026-12-15 · Phase 4 · Monte Carlo fix (prompt M-009)
+
+**Task:** Adaptive Monte Carlo in the encounter plane; run it whenever Pc ≥ 1e-6; log hits and the 95% CI; Foster vs MC on every event.
+**What was done:**
+- `risk/pc.pc_monte_carlo` now samples the 2D relative position in the encounter plane: eigen-decomposed covariance, the same clip as Foster, batches of 1,000,000.
+  - N = clamp(100/Pc, 100,000, 20,000,000), about 100 expected hits.
+  - A hit is a sample within HBR of the miss vector.
+  - Returns `MonteCarlo(pc, hits, samples, ci95)`, with a Clopper-Pearson 95% interval.
+- `assess` runs it when Pc ≥ `MONTE_CARLO_MIN_PC` (now 1e-6), with a per-event seed (CRC32 of the id), and logs the line below. The contract is unchanged (`pc_mc` only).
+**Outputs, all 7 real events with Pc ≥ 1e-6 (Cartosat-3), Foster inside the MC 95% CI on every one:**
+
+| Event | Foster | MC | Hits / samples | 95% CI | MC/Foster |
+| --- | --- | --- | --- | --- | --- |
+| CZ-4C DEB | 1.387e-5 | 1.304e-5 | 94 / 7,209,293 | 1.05–1.60e-5 | 0.940 |
+| OBJECT A 100651 | 8.472e-6 | 9.234e-6 | 109 / 11,804,135 | 7.58e-6–1.11e-5 | 1.090 |
+| MARS-1 | 7.232e-6 | 7.811e-6 | 108 / 13,827,244 | 6.41–9.43e-6 | 1.080 |
+| FOSSASAT2E19 | 6.786e-6 | 7.396e-6 | 109 / 14,737,174 | 6.07–8.92e-6 | 1.090 |
+| LEGION 4 | 4.950e-6 | 5.250e-6 | 105 / 20,000,000 | 4.29–6.36e-6 | 1.061 |
+| BABY BIRD | 1.493e-6 | 1.400e-6 | 28 / 20,000,000 | 0.93–2.02e-6 | 0.938 |
+| SPRITE 100954 | 1.014e-6 | 9.000e-7 | 18 / 20,000,000 | 0.53–1.42e-6 | 0.887 |
+
+**Files changed:** `backend/orbitshield/risk/pc.py`, `risk/assess.py`, `config.py`, `backend/tests/test_pc.py`
+**Tests / results:**
+- MC agrees with Foster within 5 binomial standard errors on all 12 CARA cases (was 10), at the adaptive N, and its CI contains it.
+- New tests: N clamping; batch-size invariance; a zero-hit CI.
+**Decisions:**
+- A per-event seed instead of seed 0 for all. With one seed, 2 of 7 events fell just outside the CI (ratios 1.22 and 0.79). A brute-force grid integral matched Foster to 6 digits and other seeds bracketed it, so it was sampling noise shared across events.
+- New config: `MONTE_CARLO_MAX_SAMPLES` 20,000,000, `MONTE_CARLO_TARGET_HITS` 100, `MONTE_CARLO_BATCH` 1,000,000. `MONTE_CARLO_SAMPLES` (100,000) is now the minimum, and `MONTE_CARLO_MIN_PC` changed from 1e-5 to 1e-6.
+  - Section 5.2's "Monte Carlo samples 100,000" needs a `[shared]` Section 14 row (planned with M6.1).
+**Placeholders / assumptions:** none.
+**Issues:** the slowest event (20M samples) takes ~0.7 s; the 7 together add ~4 s to the assessment.
+**Next:** M4.1.
+
+---
 
 ### 2026-12-14 · Phase 3 · M3.4 NASA CARA validation (prompt M-008)
 

@@ -5,6 +5,9 @@ Steps (PROJECT_CONTEXT.md Section 5.3, Screening):
 2. SGP4 for the asset and, in chunks, the candidates on the coarse grid (60 s over 7 days), TEME.
 3. Range-rate brackets, gated, refined by Brent on direct SGP4 of the two objects (core.py).
 4. Keep miss <= report_km and build contract Conjunctions (Section 8.3.2), Pc still pending.
+
+Each screen also keeps, per asset, the candidate samples that pass near the asset (NearCache,
+M4.3), so a manoeuvre's new trajectory can be re-screened without propagating the candidates again.
 """
 
 import time
@@ -27,6 +30,41 @@ class ScreenStats:
     candidates: int = 0
     events: int = 0
     seconds: dict[str, float] = field(default_factory=dict)  # prefilter, propagation, search, refine, total
+
+
+@dataclass
+class NearCache:
+    """Candidate samples near the asset from the latest screen of one asset (M4.3 re-screens).
+
+    A sample pair (k, k+1) is kept when its coarse range is within RESCREEN_RADIUS_KM plus the
+    screening gate (relative speed × step / 2), so a trajectory displaced by up to
+    radius - report_km is re-screened exactly as a full screen would (same brackets, same gate).
+    """
+
+    catalog: Catalog
+    asset: CatalogObject
+    start: datetime  # window start (UTC)
+    days: float
+    report_km: float
+    step_s: float
+    radius_km: float
+    secs: np.ndarray  # (T,) seconds after the window start (first sample at -step)
+    jd0: float  # Julian date (whole, fraction) of the window start
+    fr0: float
+    asset_r: np.ndarray  # (T, 3) TEME km, SGP4
+    asset_v: np.ndarray
+    objects: list[CatalogObject]  # candidates with at least one kept sample
+    obj_idx: np.ndarray  # (M,) index into objects, rows sorted by (object, time)
+    t_idx: np.ndarray  # (M,) index into secs
+    r: np.ndarray  # (M, 3) TEME km
+    v: np.ndarray  # (M, 3) TEME km/s
+
+
+_near: dict[int, NearCache] = {}  # latest screen per asset NORAD ID
+
+
+def near_cache(asset_id: int) -> NearCache | None:
+    return _near.get(asset_id)
 
 
 def find_asset(catalog: Catalog, asset_id: int) -> CatalogObject:
@@ -71,6 +109,7 @@ def screen(catalog: Catalog, asset_id: int, start: datetime, days: float = confi
         return (np.array(r), np.array(v)) if e == 0 else (np.full(3, np.nan), np.full(3, np.nan))
 
     events: list[tuple[Event, CatalogObject]] = []
+    near_objs, near_rows = [], []  # NearCache parts
     for c0 in range(0, len(cands), chunk):
         objs = cands[c0:c0 + chunk]
         sats, bad = satrecs(objs)
@@ -93,6 +132,20 @@ def screen(catalog: Catalog, asset_id: int, start: datetime, days: float = confi
         by_id = {o.norad_id: o for o in objs}
         events += [(e, by_id[e.norad_id]) for e in found if 0.0 <= e.tca_s <= window_s]
 
+        with np.errstate(invalid="ignore"):
+            d = np.linalg.norm(r - ra, axis=2)
+            speed = np.linalg.norm(v - va, axis=2)
+            pair = (np.minimum(d[:, :-1], d[:, 1:])
+                    <= config.RESCREEN_RADIUS_KM + np.maximum(speed[:, :-1], speed[:, 1:]) * step_s / 2)
+        keep = np.zeros(d.shape, bool)
+        keep[:, :-1] |= pair
+        keep[:, 1:] |= pair
+        rows_o, rows_t = np.nonzero(keep)  # row-major: sorted by (object, time)
+        if len(rows_o):
+            used, local = np.unique(rows_o, return_inverse=True)
+            near_rows.append((local + len(near_objs), rows_t, r[keep], v[keep]))
+            near_objs += [objs[i] for i in used]
+
     conjunctions = []
     for e, obj in sorted(events, key=lambda x: x[0].tca_s):
         tca = t0 + timedelta(milliseconds=round(e.tca_s * 1000))
@@ -105,6 +158,12 @@ def screen(catalog: Catalog, asset_id: int, start: datetime, days: float = confi
             confidence=None, encounter_plane=None, briefing=None,
         ))
     stats.events = len(conjunctions)
+    cat = (lambda k, dt: np.concatenate([x[k] for x in near_rows]).astype(dt) if near_rows else np.zeros(0, dt))
+    _near[asset.norad_id] = NearCache(
+        catalog, asset, t0, days, report_km, step_s, config.RESCREEN_RADIUS_KM, secs, jd0, fr0, ra[0], va[0],
+        near_objs, cat(0, np.int32), cat(1, np.int32),
+        np.concatenate([x[2] for x in near_rows]) if near_rows else np.zeros((0, 3)),
+        np.concatenate([x[3] for x in near_rows]) if near_rows else np.zeros((0, 3)))
     stats.seconds["total"] = time.perf_counter() - t_start
     return conjunctions, stats
 

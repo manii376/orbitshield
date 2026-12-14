@@ -13,7 +13,7 @@ import pytest
 
 from orbitshield.models import RiskLevel
 from orbitshield.risk.assess import risk_level, risk_score
-from orbitshield.risk.pc import ellipse, encounter_plane, foster_pc, pc2d_foster, pc_monte_carlo
+from orbitshield.risk.pc import ellipse, encounter_plane, foster_pc, mc_samples, pc2d_foster, pc_monte_carlo
 
 CARA = json.loads((Path(__file__).parent / "fixtures" / "cara_pc2d_foster.json").read_text(encoding="utf-8"))
 
@@ -31,11 +31,33 @@ def test_cara_case_count():
     assert len(CARA["cases"]) == 12
 
 
-@pytest.mark.parametrize("case", [c for c in CARA["cases"] if c["expected_pc"] > 1e-3], ids=lambda c: c["name"][:24])
+@pytest.mark.parametrize("case", CARA["cases"], ids=lambda c: c["name"][:24])
 def test_monte_carlo_agrees_with_foster(case):
-    pc = pc2d_foster(*_args(case))
-    mc = pc_monte_carlo(*_args(case), samples=100_000)
-    assert abs(mc - pc) < 5 * np.sqrt(pc * (1 - pc) / 100_000)  # 5 binomial standard errors
+    plane = encounter_plane(*_args(case)[:6])
+    pc = foster_pc(plane.miss, plane.cov, case["hbr"])
+    n = mc_samples(pc)
+    mc = pc_monte_carlo(plane.miss, plane.cov, case["hbr"], n, seed=7)
+    assert mc.samples == n and mc.hits == round(mc.pc * n)
+    assert abs(mc.pc - pc) < 5 * np.sqrt(pc * (1 - pc) / n)  # 5 binomial standard errors
+    assert mc.ci95[0] < mc.pc < mc.ci95[1]
+
+
+def test_mc_samples_adapt_to_pc():
+    assert mc_samples(0.1) == 100_000  # floor
+    assert mc_samples(1e-5) == 10_000_000  # 100 / Pc: about 100 expected hits
+    assert mc_samples(1e-8) == 20_000_000 and mc_samples(0.0) == 20_000_000  # cap
+
+
+def test_mc_batches_and_interval():
+    miss, cov = np.array([0.0, 0.0]), np.eye(2)
+    one = pc_monte_carlo(miss, cov, 0.5, 300_000, seed=1, batch=300_000)
+    split = pc_monte_carlo(miss, cov, 0.5, 300_000, seed=1, batch=70_000)
+    exact = 1 - np.exp(-0.125)
+    assert one.samples == split.samples == 300_000
+    for mc in (one, split):
+        assert mc.ci95[0] < exact < mc.ci95[1]
+    none = pc_monte_carlo(np.array([50.0, 0.0]), cov * 0.01, 0.02, 100_000)
+    assert none.hits == 0 and none.ci95[0] == 0.0 and 0 < none.ci95[1] < 4e-5  # 3.7 / N "rule of three"
 
 
 def rotated(sig_major, sig_minor, angle_deg):

@@ -18,6 +18,14 @@ def example(name):
     return ms_times(json.loads((EXAMPLES_DIR / f"{name}.json").read_text(encoding="utf-8")))
 
 
+@pytest.fixture(autouse=True)
+def no_scenario_files(tmp_path, monkeypatch):
+    """Tests see an empty scenarios/output/ unless they write files there (teammate's real files don't leak in)."""
+    from orbitshield.api import main as api_main
+    monkeypatch.setattr(api_main, "SCENARIOS_DIR", tmp_path / "scenarios_output")
+    return api_main.SCENARIOS_DIR
+
+
 def assert_error(resp, status, code):
     assert resp.status_code == status
     body = ErrorBody.model_validate(resp.json())
@@ -35,7 +43,7 @@ def test_health():
     ("/api/conjunctions?asset_id=25544&days=7&report_km=5&age_offset_days=0&noise_km=0&drop_fraction=0&mock=true",
      "conjunctions"),
     ("/api/conjunctions?mock=true", "conjunctions"),
-    ("/api/conjunctions/25544-90001-20261216T043512Z/maneuver?pc_target=1e-6", "maneuver"),
+    ("/api/conjunctions/25544-90001-20261216T043512Z/maneuver?pc_target=1e-6&mock=true", "maneuver"),
     ("/api/scenarios", "scenarios"),
 ])
 def test_endpoint_returns_contract_example(path, name):
@@ -79,11 +87,6 @@ def test_unknown_route_uses_error_body():
 ])
 def test_bad_query_uses_error_body(path):
     assert_error(client.get(path), 422, "INVALID_REQUEST")
-
-
-def test_engine_stubs_not_implemented():
-    with pytest.raises(NotImplementedError):
-        engine.plan_maneuver(None, None)
 
 
 # --- live /api/catalog (M1.3), with the engine mocked ---
@@ -249,3 +252,101 @@ def test_conjunctions_failure_500_then_retry(live, monkeypatch):
 def test_conjunctions_mock_flag(screening):
     assert client.get("/api/conjunctions?mock=true").json() == example("conjunctions")
     assert screening[1] == []
+
+
+# --- live manoeuvre endpoint (M4.4), with the planner faked ---
+
+from orbitshield.maneuver.planner import NoFeasibleManeuver
+from orbitshield.models import ManeuverPlan, ScenarioDetail as Detail
+
+
+@pytest.fixture
+def planning(monkeypatch):
+    """One known conjunction (Pc 2.4e-4) in the index; a fake planner that blocks until released."""
+    conj = example_list().conjunctions[0]
+    monkeypatch.setattr(main, "conjunction_index", {conj.id: (conj, "CATALOG")})
+    monkeypatch.setattr(main, "plans", main._Plans())
+    monkeypatch.setattr(main, "PLAN_WAIT_S", 0.2)
+    release, calls, outcome = threading.Event(), [], {"result": None}
+
+    def fake_plan(conjunction, catalog, pc_target):
+        calls.append((conjunction.id, catalog, pc_target))
+        release.wait(5)
+        if isinstance(outcome["result"], Exception):
+            raise outcome["result"]
+        return ManeuverPlan.model_validate(example("maneuver")).model_copy(update={"source": Source.LIVE})
+
+    monkeypatch.setattr(main, "run_plan", fake_plan)
+    return conj, release, calls, outcome
+
+
+def test_maneuver_in_progress_then_live(planning):
+    conj, release, calls, _ = planning
+    resp = client.get(f"/api/conjunctions/{conj.id}/maneuver")
+    assert_error(resp, 503, "PLANNING_IN_PROGRESS")
+    assert resp.headers["retry-after"] == "10"
+    release.set()
+    body = client.get(f"/api/conjunctions/{conj.id}/maneuver").json()
+    ManeuverPlan.model_validate(body)
+    assert body["source"] == "live" and calls == [(conj.id, "CATALOG", 1e-6)]  # computed once, then cached
+    client.get(f"/api/conjunctions/{conj.id}/maneuver?pc_target=1e-7")
+    assert calls[-1][2] == 1e-7  # cache key includes pc_target
+
+
+def test_maneuver_not_needed_is_422(planning):
+    conj, _, calls, _ = planning
+    assert_error(client.get(f"/api/conjunctions/{conj.id}/maneuver?pc_target=3e-4"), 422, "NO_MANEUVER_NEEDED")
+    assert calls == []
+
+
+def test_maneuver_infeasible_is_422_and_failure_500(planning):
+    conj, release, calls, outcome = planning
+    release.set()
+    outcome["result"] = NoFeasibleManeuver("nothing works")
+    assert_error(client.get(f"/api/conjunctions/{conj.id}/maneuver"), 422, "NO_FEASIBLE_MANEUVER")
+    outcome["result"] = RuntimeError("boom")
+    assert_error(client.get(f"/api/conjunctions/{conj.id}/maneuver?pc_target=1e-7"), 500, "PLANNING_FAILED")
+    outcome["result"] = None
+    assert client.get(f"/api/conjunctions/{conj.id}/maneuver?pc_target=1e-7").status_code == 200  # retried
+
+
+def test_maneuver_unknown_id_and_mock(planning):
+    assert_error(client.get("/api/conjunctions/1-2-20260101T000000Z/maneuver"), 404, "CONJUNCTION_NOT_FOUND")
+    assert_error(client.get("/api/conjunctions/1-2-20260101T000000Z/maneuver?mock=true"), 404, "CONJUNCTION_NOT_FOUND")
+    assert planning[2] == []
+
+
+def test_run_screen_indexes_conjunctions(monkeypatch):
+    lst = example_list()
+    monkeypatch.setattr(main, "conjunction_index", {})
+    monkeypatch.setattr(main.screen, "conjunction_list", lambda *a: (lst, None))
+    monkeypatch.setattr(main, "assess_all", lambda result, catalog: result)
+    catalog = Catalog.model_validate(example("catalog"))
+    main.run_screen(catalog, 25544, 7.0, 5.0)
+    assert {k: v[1] for k, v in main.conjunction_index.items()} == {c.id: catalog for c in lst.conjunctions}
+
+
+# --- scenarios from scenarios/output/ (M4.4) ---
+
+
+def scenario_file(folder, name):
+    plan = example("maneuver")
+    detail = {"scenario": {**example("scenarios")["scenarios"][1], "name": name},
+              "conjunctions": example("conjunctions"), "maneuvers": {plan["conjunction_id"]: plan}}
+    folder.mkdir(exist_ok=True)
+    (folder / f"{name}.json").write_text(json.dumps(detail), encoding="utf-8")
+    return detail
+
+
+def test_scenarios_read_from_output_folder(no_scenario_files):
+    detail = scenario_file(no_scenario_files, "deceptive-miss-live")
+    (no_scenario_files / "broken.json").write_text("{not json", encoding="utf-8")
+    body = client.get("/api/scenarios").json()
+    assert body["source"] == "scenario" and [s["name"] for s in body["scenarios"]] == ["deceptive-miss-live"]
+    resp = client.get("/api/scenarios/deceptive-miss-live")
+    assert resp.status_code == 200 and resp.json() == ms_times(detail)
+    Detail.model_validate(resp.json())
+    assert_error(client.get("/api/scenarios/broken"), 500, "SCENARIO_INVALID")
+    assert_error(client.get("/api/scenarios/deceptive-miss"), 404, "SCENARIO_NOT_FOUND")  # mock names are gone
+    assert_error(client.get("/api/scenarios/deceptive.miss"), 404, "SCENARIO_NOT_FOUND")  # names: letters, digits, - _
+    assert client.get("/api/scenarios/..%2F..%2FREADME").status_code == 404
