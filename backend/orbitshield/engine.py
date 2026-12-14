@@ -6,13 +6,23 @@ Signatures are part of the contract; change them only through Section 8.5.
 
 from datetime import datetime
 
+from orbitshield.data import celestrak, tle
 from orbitshield.models import Catalog, Conjunction, ConjunctionList, ManeuverPlan
 
 
 def load_catalog(source: str = "celestrak", path: str | None = None,
                  as_of: datetime | None = None) -> Catalog:
-    """Load the object catalog (TLEs). source: "celestrak" (live, cached) or "file" (TLE file at `path`)."""
-    raise NotImplementedError("Phase 1")
+    """Load the object catalog (TLEs). source: "celestrak" (live, cached) or "file" (TLE file at `path`).
+
+    as_of: reference time for TLE ages; TLEs with epochs after it are ignored (historical replays).
+    """
+    if source == "celestrak":
+        return celestrak.load_catalog(as_of=as_of)
+    if source == "file":
+        if path is None:
+            raise ValueError('source="file" needs a path')
+        return tle.load_file(path, as_of=as_of)
+    raise ValueError(f'unknown source {source!r}: use "celestrak" or "file"')
 
 
 def screen_asset(catalog: Catalog, asset_id: int, start: datetime,

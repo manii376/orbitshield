@@ -12,10 +12,10 @@
 
 - **Last updated:** 2026-12-14
 - **Phase:** 0 (setup and contracts)
-- **Working on:** M0.2 backend skeleton + M0.3 stub endpoints done (all endpoints serve the contract examples)
-- **Branch:** mani/M0.2-backend-skeleton (merged)
+- **Working on:** M1.1 data ingestion done (`engine.load_catalog` works for CelesTrak and TLE files); `/api/catalog` still serves the mock until M1.3
+- **Branch:** mani/M1.1-data-ingestion (merged)
 - **Blocked by:** nothing
-- **Next up:** M1.1 CelesTrak download with cache, TLE parsing, `Catalog` model · B0.1 register at space-track.org · B0.2 sign off contracts v1
+- **Next up:** M1.2 vectorised SGP4 propagation + TEME → ECEF · M1.3 live `/api/catalog` · B0.1 register at space-track.org · B0.2 sign off contracts v1
 - **Contracts v1 signed off:** not yet (do this in B0.2)
 
 ## Requests for teammate
@@ -34,6 +34,53 @@
 ---
 
 ## Log entries (newest first)
+
+### 2026-12-14 · Phase 1 · M1.1 Data ingestion
+
+**Task:** Download CelesTrak data with a 2 h cache, parse TLEs into the `Catalog` model, tag object types, de-duplicate, implement `engine.load_catalog`. Before that, check the `httpx2` dependency added in M0.2.
+**What was done:**
+- **httpx2 check:** it is legitimate, not a look-alike, so it stays.
+  - Author: Tom Christie (also the author of httpx and Starlette). Maintainer: Pydantic Services Inc. Source: github.com/pydantic/httpx2 (Pydantic organization).
+  - 29 releases since 2026-05-11; about 514M downloads in the last month (httpx: about 889M).
+  - The installed Starlette 1.10.0 imports httpx2 first for its TestClient and warns only on the httpx fallback; its docs say httpx2 is "Required if you want to use the TestClient". FastAPI 0.168.0 lists `httpx2>=2.0.0` in its `[standard]` extra.
+- **Sources checked on celestrak.org:**
+  - GP groups `active`, `cosmos-2251-debris`, `iridium-33-debris`, `fengyun-1c-debris` via `https://celestrak.org/NORAD/elements/gp.php?GROUP=<g>&FORMAT=TLE`.
+  - SATCAT `https://celestrak.org/satcat/records.php?GROUP=<g>&FORMAT=CSV` for `OBJECT_TYPE` (PAY / R/B / DEB / UNK).
+- `data/tle.py` (no network):
+  - Parses 3-line (also Space-Track `0 NAME`) and bare 2-line TLEs, checking line length, checksums and matching catalog numbers. Supports Alpha-5 catalog numbers.
+  - Malformed records are skipped and counted.
+  - Object type: SATCAT first, then name rules (` DEB`, `R/B`, PAYLOAD in `active`, else UNKNOWN).
+  - De-duplication keeps the newest epoch, ignoring epochs after `as_of`.
+  - Ages are relative to `generated_at`; `is_asset` comes from `config.ASSET_NORAD_ID`.
+- `data/celestrak.py`:
+  - Cache in `data/cache/celestrak/`; a group is re-downloaded only when its cache is older than `DATA_REFRESH_HOURS` (2 h).
+  - Cache writes are atomic, and error pages are never cached.
+  - A failed download falls back to the cache with a warning (logged and added to `notes`).
+- `engine.load_catalog`: `source="celestrak"` gives `source: "live"`; `source="file"` (with a `path`) gives `source: "scenario"`; `as_of` sets the age reference and ignores later TLEs (for historical replays).
+
+**Outputs:** first real download (2026-12-14 16:54Z): 18,451 objects.
+- Per group: active 15,767 · cosmos-2251-debris 582 · iridium-33-debris 108 · fengyun-1c-debris 1,994 (no duplicates across groups).
+- Per type: PAYLOAD 15,769 · DEBRIS 2,681 · ROCKET_BODY 1 · UNKNOWN 0.
+- Malformed: 0.
+- Oldest epoch: 2026-11-15T05:03:28Z (FENGYUN 1C DEB 41001, 29.5 d). Newest epoch: 2026-12-15T04:50:08Z (CXO 25867).
+- ISS 25544 is present, PAYLOAD, `is_asset: true`, TLE age 0.48 d; it is the only asset.
+
+**Files changed:**
+- `backend/orbitshield/data/tle.py`, `backend/orbitshield/data/celestrak.py`, `backend/orbitshield/engine.py`
+- `backend/tests/test_data.py`, `backend/tests/fixtures/sample.tle`, `backend/tests/test_api.py` (dropped the `load_catalog` stub case)
+- `progress/MANI_LOG.md`
+
+**Tests / results:** `pytest backend/tests`: 52 passed (26 old + 26 new), with no network use. The new tests cover parsing, epoch and age (the fixture ISS TLE gives the contract's epoch 2019-12-09T16:38:29Z and age 0.307 d), object-type rules, de-duplication and `as_of`, cache freshness, stale and failed downloads (fake clock and downloader), the file source, and `Catalog` validation.
+**Decisions:** none new.
+**Placeholders / assumptions:**
+- `epoch_utc` is rounded to whole seconds for display; the TLE lines keep the exact epoch.
+- `tle_age_days` is rounded to 3 decimals.
+- Fixture objects use the contract's mock IDs (90001+) with recomputed checksums.
+- The file source has no SATCAT, so it uses the name rules only.
+**Issues:** CelesTrak gives CXO (25867) and XMM-NEWTON (25989) epochs about 0.5 d and 0.16 d in the future, so their `tle_age_days` is negative. I left the data as it is; M3.1's uncertainty model must clamp negative ages to 0.
+**Next:** M1.2.
+
+---
 
 ### 2026-12-14 · Phase 0 · M0.2 + M0.3 Backend skeleton and stub endpoints
 
