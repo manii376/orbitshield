@@ -171,8 +171,9 @@ def screening(live, monkeypatch):
     """Fake screen that blocks until released, so the in-progress state can be tested."""
     release, calls = threading.Event(), []
 
-    def fake_run(catalog, asset_id, days, report_km):
-        calls.append((asset_id, days, report_km))
+    def fake_run(catalog, asset_id, days, report_km, degradation=(0.0, 0.0, 0.0)):
+        calls.append((asset_id, days, report_km) if degradation == (0.0, 0.0, 0.0)
+                     else (asset_id, days, report_km, degradation))
         release.wait(5)
         return example_list().model_copy(update={"source": Source.LIVE})
 
@@ -204,13 +205,16 @@ def test_conjunctions_in_progress_then_live(screening):
     assert calls == [(25544, 7.0, 5.0)]  # computed once, then served from the cache
 
 
-def test_conjunctions_echo_degradation(screening):
+def test_conjunctions_degradation_is_its_own_screen(screening):
     release, calls = screening
     client.get("/api/conjunctions?asset_id=25544")
     finish(release)
-    body = client.get("/api/conjunctions?asset_id=25544&age_offset_days=2&noise_km=0.5&drop_fraction=0.1").json()
-    assert body["degradation"] == {"age_offset_days": 2.0, "noise_km": 0.5, "drop_fraction": 0.1}
-    assert len(calls) == 1  # degradation does not change results (yet), so no new screen
+    path = "/api/conjunctions?asset_id=25544&age_offset_days=2&noise_km=0.5&drop_fraction=0.1"
+    assert_error(client.get(path), 503, "SCREENING_IN_PROGRESS")  # degraded data: a new screen
+    finish(release)
+    assert client.get(path).status_code == 200
+    assert calls == [(25544, 7.0, 5.0), (25544, 7.0, 5.0, (2.0, 0.5, 0.1))]
+    assert client.get("/api/conjunctions?asset_id=25544").status_code == 200 and len(calls) == 2  # clean one cached
 
 
 def test_conjunctions_cache_key_includes_params_and_catalog_version(screening, live):
@@ -319,7 +323,7 @@ def test_maneuver_unknown_id_and_mock(planning):
 def test_run_screen_indexes_conjunctions(monkeypatch):
     lst = example_list()
     monkeypatch.setattr(main, "conjunction_index", {})
-    monkeypatch.setattr(main.screen, "conjunction_list", lambda *a: (lst, None))
+    monkeypatch.setattr(main.screen, "conjunction_list", lambda catalog, *a: (lst, None, catalog))
     monkeypatch.setattr(main, "assess_all", lambda result, catalog: result)
     catalog = Catalog.model_validate(example("catalog"))
     main.run_screen(catalog, 25544, 7.0, 5.0)

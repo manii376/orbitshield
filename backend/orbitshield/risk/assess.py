@@ -23,6 +23,7 @@ import logging
 import math
 import zlib
 from datetime import datetime
+from typing import NamedTuple
 
 import numpy as np
 from sgp4.api import Satrec, jday
@@ -68,25 +69,39 @@ def confidence(sigma_in_track_km: float) -> float:
     return 1.0 / (1.0 + max(0.0, sigma_in_track_km) / half_confidence_sigma_km())
 
 
-def state_at(obj: CatalogObject, t: datetime):
-    """TEME r, v at t, TLE age at t (days) and mean perigee altitude (km)."""
+class State(NamedTuple):
+    r: np.ndarray  # TEME km
+    v: np.ndarray  # TEME km/s
+    age: float  # TLE age at t, days (plus any robustness-lab age offset)
+    perigee: float  # mean perigee altitude, km
+    noise: float = 0.0  # robustness-lab position noise, 1-sigma km per axis
+
+
+def state_at(obj: CatalogObject, t: datetime) -> State:
+    """TEME r, v at t, TLE age at t (days), mean perigee altitude (km) and the robustness-lab noise
+    (data/degrade.py: position offset already added, age offset included). Raises ValueError when SGP4
+    fails or returns non-finite values."""
     sat = Satrec.twoline2rv(obj.tle_line1, obj.tle_line2)
     jd, fr = jday(t.year, t.month, t.day, t.hour, t.minute, t.second + t.microsecond / 1e6)
     err, r, v = sat.sgp4(jd, fr)
-    if err:
+    if err or not np.isfinite(r).all() or not np.isfinite(v).all():
         raise ValueError(f"SGP4 error {err} for NORAD {obj.norad_id} at {t}")
-    age = (jd - sat.jdsatepoch) + (fr - sat.jdsatepochF)
-    return np.array(r), np.array(v), age, sat.altp * sat.radiusearthkm
+    age = (jd - sat.jdsatepoch) + (fr - sat.jdsatepochF) + obj._age_offset_days
+    return State(np.array(r) + np.asarray(obj._offset_km), np.array(v), age, sat.altp * sat.radiusearthkm,
+                 obj._noise_km)
+
+
+def state_covariance(s: State) -> np.ndarray:
+    """3×3 position covariance (TEME km²) from the TLE age, inflated by the lab noise on every axis."""
+    return position_covariance(s.r, s.v, s.age, s.perigee) + s.noise ** 2 * np.eye(3)
 
 
 def assess_states(conjunction: Conjunction, s1, s2, monte_carlo: bool = True) -> Conjunction:
     """Assess from given TCA states s = (r, v, age_days, perigee_km) of primary and secondary (TEME).
     Used for the SGP4 states (assess) and for burned asset states (manoeuvre re-screen)."""
-    (r1, v1, age1, perigee1), (r2, v2, age2, perigee2) = s1, s2
-    cov1 = position_covariance(r1, v1, age1, perigee1)
-    cov2 = position_covariance(r2, v2, age2, perigee2)
+    s1, s2 = State(*s1), State(*s2)
     hbr = config.HARD_BODY_RADIUS_KM
-    plane = encounter_plane(r1, v1, cov1, r2, v2, cov2)
+    plane = encounter_plane(s1.r, s1.v, state_covariance(s1), s2.r, s2.v, state_covariance(s2))
     pc = foster_pc(plane.miss, plane.cov, hbr)
     pc_mc = None
     if monte_carlo and pc >= config.MONTE_CARLO_MIN_PC:
@@ -96,7 +111,7 @@ def assess_states(conjunction: Conjunction, s1, s2, monte_carlo: bool = True) ->
         log.info("MC %s: Foster %.3e, MC %.3e (%d hits / %d), 95%% CI [%.3e, %.3e], ratio %.3f, Foster inside CI: %s",
                  conjunction.id, pc, mc.pc, mc.hits, mc.samples, *mc.ci95, mc.pc / pc, inside)
     major, minor, angle = ellipse(plane.cov)
-    sig_in = math.hypot(sigmas(age1, perigee1)[0][1], sigmas(age2, perigee2)[0][1])
+    sig_in = math.hypot(sigmas(s1.age, s1.perigee)[0][1], sigmas(s2.age, s2.perigee)[0][1], s1.noise, s2.noise)
     conf = round(confidence(sig_in), 3)
     level = risk_level(pc, conjunction.hours_to_tca)
     return conjunction.model_copy(update={
@@ -119,12 +134,26 @@ def assess(conjunction: Conjunction, catalog: Catalog) -> Conjunction:
                          state_at(by_id[conjunction.secondary.norad_id], tca))
 
 
+def _assess_or_keep(conjunction: Conjunction, catalog: Catalog, failed: list[str]) -> Conjunction:
+    """Assess; if SGP4 fails at TCA for either object (e.g. a decaying object), keep it UNASSESSED."""
+    try:
+        return assess(conjunction, catalog)
+    except ValueError as exc:
+        log.warning("could not assess %s: %s", conjunction.id, exc)
+        failed.append(conjunction.id)
+        return conjunction
+
+
 def assess_all(result: ConjunctionList, catalog: Catalog) -> ConjunctionList:
-    """Assess every conjunction of a screened list and say in the notes how Pc was computed."""
+    """Assess every conjunction of a screened list and say in the notes how Pc was computed.
+    A conjunction that can't be assessed stays UNASSESSED (pc null) and is named in the notes."""
     source = "calibrated (calibration.json)" if load_params() is not PLACEHOLDER_PARAMS else "PLACEHOLDER"
     notes = (f"{result.notes or ''} Pc: Foster 2D, hard-body radius {config.HARD_BODY_RADIUS_KM * 1000:g} m, "
              f"position uncertainty from TLE age, {source}; Monte Carlo (100 / Pc samples, "
              f"{config.MONTE_CARLO_SAMPLES:,} to {config.MONTE_CARLO_MAX_SAMPLES:,}) when Pc >= "
              f"{config.MONTE_CARLO_MIN_PC:g}.").strip()
-    return result.model_copy(update={"conjunctions": [assess(c, catalog) for c in result.conjunctions],
-                                     "notes": notes})
+    failed: list[str] = []
+    assessed = [_assess_or_keep(c, catalog, failed) for c in result.conjunctions]
+    if failed:
+        notes += f" Not assessed (SGP4 failed at TCA): {', '.join(failed)}."
+    return result.model_copy(update={"conjunctions": assessed, "notes": notes})

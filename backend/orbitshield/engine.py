@@ -9,6 +9,7 @@ from datetime import datetime
 
 from orbitshield import config
 from orbitshield.data import celestrak, spacetrack, tle
+from orbitshield.data.degrade import degrade
 from orbitshield.models import Catalog, Conjunction, ConjunctionList, ManeuverPlan
 from orbitshield.maneuver import planner
 from orbitshield.risk import assess as risk
@@ -30,11 +31,7 @@ def load_catalog(source: str = "auto", path: str | None = None,
         if not spacetrack.has_credentials():
             log.warning("No Space-Track credentials in .env; using the CelesTrak groups")
             return celestrak.load_catalog(as_of=as_of)
-        try:
-            return spacetrack.load_catalog(as_of=as_of)
-        except RuntimeError as exc:
-            log.warning("Space-Track unavailable (%s); using the CelesTrak groups", exc)
-            return celestrak.load_catalog(as_of=as_of)
+        return _load_auto(as_of)
     if source == "spacetrack":
         return spacetrack.load_catalog(as_of=as_of)
     if source == "celestrak":
@@ -44,6 +41,29 @@ def load_catalog(source: str = "auto", path: str | None = None,
             raise ValueError('source="file" needs a path')
         return tle.load_file(path, as_of=as_of)
     raise ValueError(f'unknown source {source!r}: use "auto", "spacetrack", "celestrak" or "file"')
+
+
+def _load_auto(as_of: datetime | None) -> Catalog:
+    """Space-Track (fresh cache or download), else CelesTrak (fresh cache or download), else the
+    Space-Track cache however old, else the CelesTrak cache. Each fallback is logged and added to notes.
+    Only the first step may contact Space-Track, so a failure never adds requests."""
+    steps = [("Space-Track", spacetrack.load_catalog, {"stale_ok": False}),
+             ("CelesTrak", celestrak.load_catalog, {"stale_ok": False}),
+             ("Space-Track cache", spacetrack.load_catalog, {"fetch_allowed": False}),
+             ("CelesTrak cache", celestrak.load_catalog, {"fetch_allowed": False})]
+    failed: list[str] = []
+    for name, load, kwargs in steps:
+        try:
+            catalog = load(as_of=as_of, **kwargs)
+        except RuntimeError as exc:
+            log.warning("%s unavailable: %s", name, exc)
+            failed.append(f"{name} unavailable ({exc})")
+            continue
+        if failed:
+            catalog = catalog.model_copy(update={"notes": f"{catalog.notes or ''} Fallback to {name}: "
+                                                          + "; ".join(failed)})
+        return catalog
+    raise RuntimeError("No catalog from any source: " + "; ".join(failed))
 
 
 def screen_asset(catalog: Catalog, asset_id: int, start: datetime,
@@ -58,8 +78,9 @@ def screen_asset(catalog: Catalog, asset_id: int, start: datetime,
 def assess(conjunction: Conjunction, catalog: Catalog) -> Conjunction:
     """Fill encounter_plane, pc (Foster 2D), pc_mc, risk_score and risk_level.
 
-    The covariance is built inside from the TLE ages (it is not a contract field). confidence and
-    briefing stay None until M4.1. Raises KeyError if an object is not in the catalog.
+    The covariance is built inside from the TLE ages (it is not a contract field); confidence and
+    briefing are filled (M4.1). Raises KeyError if an object is not in the catalog, ValueError if
+    SGP4 fails at TCA.
     """
     return risk.assess(conjunction, catalog)
 
@@ -81,10 +102,19 @@ def run_pipeline(asset_id: int, start: datetime, days: float = 7.0,
                  noise_km: float = 0.0, drop_fraction: float = 0.0) -> ConjunctionList:
     """Load, screen and assess in one call.
 
-    The last three parameters degrade the data for the robustness lab; until M5.1 they are only
-    echoed in the result's "degradation" block.
+    The last three parameters degrade the data for the robustness lab (data/degrade.py, seeded):
+    age_offset_days is added to every TLE age for the uncertainty model; noise_km is a Gaussian
+    position error (1-sigma per axis) on every secondary, with its covariance inflated to match;
+    drop_fraction removes that fraction of objects (never the asset). The result's "degradation"
+    block gives the values applied. To plan a manoeuvre on a degraded result, use degraded_catalog().
     """
     catalog = catalog or load_catalog(as_of=None)
-    result = screen.conjunction_list(catalog, asset_id, start, days, config.REPORT_THRESHOLD_KM,
-                                     age_offset_days, noise_km, drop_fraction)[0]
-    return risk.assess_all(result, catalog)
+    result, _, degraded = screen.conjunction_list(catalog, asset_id, start, days, config.REPORT_THRESHOLD_KM,
+                                                  age_offset_days, noise_km, drop_fraction)
+    return risk.assess_all(result, degraded)
+
+
+def degraded_catalog(catalog: Catalog, asset_id: int, age_offset_days: float = 0.0, noise_km: float = 0.0,
+                     drop_fraction: float = 0.0) -> Catalog:
+    """The catalog as run_pipeline degrades it (same seed: same noise and drops)."""
+    return degrade(catalog, asset_id, age_offset_days, noise_km, drop_fraction)
