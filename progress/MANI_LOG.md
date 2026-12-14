@@ -12,10 +12,10 @@
 
 - **Last updated:** 2026-12-14
 - **Phase:** 0 (setup and contracts)
-- **Working on:** M1.1b Space-Track catalog done; M1.2 propagation next, then M1.3
-- **Branch:** mani/M1.1b-spacetrack-catalog (merged)
+- **Working on:** M1.2 propagation done; M1.3 live `/api/catalog` next
+- **Branch:** mani/M1.2-propagation (merged)
 - **Blocked by:** nothing
-- **Next up:** M1.2 propagation · M1.3 live `/api/catalog` · B0.2 sign off contracts v1 (incl. the `load_catalog` default proposal below)
+- **Next up:** M1.3 live `/api/catalog` · M2.1 altitude-band prefilter · B0.2 sign off contracts v1
 - **Contracts v1 signed off:** not yet (do this in B0.2)
 
 ## Requests for teammate
@@ -34,6 +34,42 @@
 ---
 
 ## Log entries (newest first)
+
+### 2026-12-14 · Phase 1 · M1.2 Propagation (prompt M-005)
+
+**Task:** Vectorised SGP4 over a catalog and a time grid, giving TEME and Earth-fixed ITRF/ECEF positions and velocities. Failures become NaN, work is chunked, and subsets can be propagated.
+**What was done:**
+- `propagation/sgp4_batch.py`:
+  - `time_grid(start, days=7, step_s=60)`, defaults from config.
+  - `propagate(objects, times)` returns an `Ephemeris` for a subset: `r/v_teme`, `r/v_ecef` (km, km/s, shape N×T×3), an `error` mask (N×T SGP4 codes) and `error_counts()`.
+  - `iter_chunks(...)` streams the full catalog in blocks of 2,000 objects × 1,440 steps (about 0.3 GB).
+- Propagation uses sgp4's `SatrecArray` (compiled extension).
+- TEME → ITRS uses Skyfield's `itrs.rotation_at(t) · TEME.rotation_at(t)ᵀ`, computed once per time step and applied to every object. Velocity adds the Earth-rotation term −ω × r, the same constant `ANGVEL` that Skyfield's ITRS frame uses.
+- SGP4 failures (decayed, eccentricity out of range, unusable TLE, which sgp4 flags as error 2 rather than raising) set NaN and the error code; they are logged as counts per message and never crash.
+
+**Outputs:** benchmark on the real Space-Track catalog (Windows laptop, Python 3.12):
+- ISS alone, 7 days at 60 s (10,081 steps): 0.36 s.
+- 1,000 random objects, 1 day at 60 s (1,441 steps): 0.73 s, 138 MB of arrays.
+- Whole catalog (32,655 objects), 1 day at 10 min, streamed in chunks: 2.4 s. 10 objects fail SGP4 (5 decayed, 5 with eccentricity out of range): NaN, no crash.
+
+**Files changed:**
+- `backend/orbitshield/propagation/sgp4_batch.py` (new)
+- `backend/tests/test_propagation.py` (new), `backend/tests/fixtures/celestrak_mix.tle` (new: 4 real CelesTrak TLEs — ISS, FLTSATCOM 8 near-GEO, MERIDIAN 7 Molniya, COSMOS 2251)
+- `progress/MANI_LOG.md`
+
+**Tests / results:** `pytest backend/tests`: 70 passed (7 new).
+- ITRS positions agree with Skyfield's `EarthSatellite(...).at(t).frame_xyz_and_velocity(itrs)` to within 1 m and velocities to within 1 mm/s, for all 4 orbit types at 9 times over 2 days. TEME matches Skyfield's raw SGP4.
+- GOCE's last TLE (from the Skyfield docs) gives errors 1, 0, 6 on 9, 10 and 13 Nov 2013, with NaN where it fails.
+- Chunked and unchunked runs are identical (TEME and error codes bit-identical; ECEF within 1 ulp from Skyfield's rotation arithmetic).
+- Subset results equal the full run's; an empty subset works.
+**Decisions:** none new.
+**Placeholders / assumptions:**
+- Polar motion is not applied: Skyfield's default xp = yp = 0, which is metre-level and the same as Skyfield's own output.
+- UT1 comes from Skyfield's built-in tables (no download).
+**Issues:** none.
+**Next:** M1.3.
+
+---
 
 ### 2026-12-14 · Phase 1 · M1.1b Full catalog from Space-Track (prompt M-005)
 
