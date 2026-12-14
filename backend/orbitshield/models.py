@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from enum import StrEnum
 from typing import Annotated
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, PlainSerializer
+from pydantic import AwareDatetime, BaseModel, ConfigDict, PlainSerializer, PrivateAttr
 
 
 class ContractModel(BaseModel):
@@ -70,6 +70,10 @@ class CatalogObject(ContractModel):
     tle_age_days: float
     tle_line1: str
     tle_line2: str
+    # Robustness-lab degradation (M5.1, data/degrade.py): private, never serialised, not part of the contract.
+    _offset_km: tuple[float, float, float] = PrivateAttr(default=(0.0, 0.0, 0.0))  # TEME position noise
+    _noise_km: float = PrivateAttr(default=0.0)  # its 1-sigma per axis, added to the covariance
+    _age_offset_days: float = PrivateAttr(default=0.0)  # added to the TLE age for the uncertainty model
 
 
 class Catalog(ContractModel):
@@ -78,6 +82,7 @@ class Catalog(ContractModel):
     notes: str | None = None
     count: int
     objects: list[CatalogObject]
+    _degradation: tuple[float, float, float] = PrivateAttr(default=(0.0, 0.0, 0.0))  # (age, noise, drop) applied
 
 
 # --- Conjunctions (Section 8.3.2) ---

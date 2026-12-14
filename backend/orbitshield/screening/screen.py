@@ -17,6 +17,7 @@ from datetime import datetime, timedelta, timezone
 import numpy as np
 
 from orbitshield import config
+from orbitshield.data.degrade import degrade
 from orbitshield.models import (AssetRef, Catalog, CatalogObject, Conjunction, ConjunctionList, ConjunctionObject,
                                 Degradation, RiskLevel, Window)
 from orbitshield.propagation.sgp4_batch import julian, satrecs, teme_states, time_grid
@@ -60,11 +61,11 @@ class NearCache:
     v: np.ndarray  # (M, 3) TEME km/s
 
 
-_near: dict[int, NearCache] = {}  # latest screen per asset NORAD ID
+_near: dict[tuple, NearCache] = {}  # latest screen per (asset NORAD ID, catalog degradation)
 
 
-def near_cache(asset_id: int) -> NearCache | None:
-    return _near.get(asset_id)
+def near_cache(asset_id: int, degradation: tuple = (0.0, 0.0, 0.0)) -> NearCache | None:
+    return _near.get((asset_id, degradation))
 
 
 def find_asset(catalog: Catalog, asset_id: int) -> CatalogObject:
@@ -113,17 +114,20 @@ def screen(catalog: Catalog, asset_id: int, start: datetime, days: float = confi
     for c0 in range(0, len(cands), chunk):
         objs = cands[c0:c0 + chunk]
         sats, bad = satrecs(objs)
+        off = np.array([o._offset_km for o in objs])  # robustness-lab position noise (data/degrade.py), else 0
         tp = time.perf_counter()
         r, v, _ = teme_states(sats, bad, times)
+        if off.any():
+            r += off[:, None, :]
         stats.seconds["propagation"] += time.perf_counter() - tp
 
         refine_time = [0.0]
 
-        def state_fn(i, s, sats=sats, refine_time=refine_time):
+        def state_fn(i, s, sats=sats, off=off, refine_time=refine_time):
             tr = time.perf_counter()
             (rc, vc), (r_a, v_a) = sgp4_at(sats[i], s), sgp4_at(asset_sat, s)
             refine_time[0] += time.perf_counter() - tr
-            return rc - r_a, vc - v_a
+            return rc + off[i] - r_a, vc - v_a
 
         ts = time.perf_counter()
         found = screen_trajectories(secs, (ra[0], va[0]), (r, v), [o.norad_id for o in objs], report_km, state_fn)
@@ -159,7 +163,7 @@ def screen(catalog: Catalog, asset_id: int, start: datetime, days: float = confi
         ))
     stats.events = len(conjunctions)
     cat = (lambda k, dt: np.concatenate([x[k] for x in near_rows]).astype(dt) if near_rows else np.zeros(0, dt))
-    _near[asset.norad_id] = NearCache(
+    _near[(asset.norad_id, catalog._degradation)] = NearCache(
         catalog, asset, t0, days, report_km, step_s, config.RESCREEN_RADIUS_KM, secs, jd0, fr0, ra[0], va[0],
         near_objs, cat(0, np.int32), cat(1, np.int32),
         np.concatenate([x[2] for x in near_rows]) if near_rows else np.zeros((0, 3)),
@@ -171,20 +175,21 @@ def screen(catalog: Catalog, asset_id: int, start: datetime, days: float = confi
 def conjunction_list(catalog: Catalog, asset_id: int, start: datetime,
                      days: float = config.PREDICTION_WINDOW_DAYS, report_km: float = config.REPORT_THRESHOLD_KM,
                      age_offset_days: float = 0.0, noise_km: float = 0.0,
-                     drop_fraction: float = 0.0) -> tuple[ConjunctionList, ScreenStats]:
-    """Screen and wrap the result in the Section 8.3.2 envelope.
-
-    PLACEHOLDER: the degradation parameters are echoed but not applied yet (robustness lab, M5.1).
-    """
+                     drop_fraction: float = 0.0) -> tuple[ConjunctionList, ScreenStats, Catalog]:
+    """Degrade the catalog (robustness lab, data/degrade.py), screen it, and wrap the result in the
+    Section 8.3.2 envelope. Returns the degraded catalog too: assess and plan with that one."""
+    catalog = degrade(catalog, asset_id, age_offset_days, noise_km, drop_fraction)
     conjunctions, stats = screen(catalog, asset_id, start, days, report_km)
     asset = find_asset(catalog, asset_id)
     notes = (f"Screened {stats.candidates} of {stats.catalog_size} objects (altitude-band prefilter "
              f"±{config.PREFILTER_MARGIN_KM:g} km) over {days:g} days at {config.COARSE_STEP_S:g} s "
              f"in {stats.seconds['total']:.1f} s.")
+    if catalog._degradation != (0.0, 0.0, 0.0):
+        notes += " " + catalog.notes[catalog.notes.index("Degraded for the robustness lab"):]
     result = ConjunctionList(
         source=catalog.source, generated_at=datetime.now(timezone.utc).replace(microsecond=0), notes=notes,
         asset=AssetRef(norad_id=asset.norad_id, name=asset.name), window=Window(start_utc=start, days=days),
         degradation=Degradation(age_offset_days=age_offset_days, noise_km=noise_km, drop_fraction=drop_fraction),
         conjunctions=conjunctions,
     )
-    return result, stats
+    return result, stats, catalog

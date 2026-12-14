@@ -32,11 +32,11 @@ from orbitshield.maneuver.delta import MU, delta, propagate, stm
 from orbitshield.models import (Conjunction, ConjunctionObject, Direction, ManeuverConstraints, ManeuverOption,
                                 ManeuverPlan, RecommendedBurn, ReturnBurn, Catalog, TrajectoryPoint)
 from orbitshield.propagation.sgp4_batch import teme_to_ecef_matrices
-from orbitshield.risk.assess import assess, assess_states, state_at
+from orbitshield.risk.assess import assess, assess_states, state_at, state_covariance
 from orbitshield.risk.pc import encounter_plane, foster_pc
 from orbitshield.screening import screen
 from orbitshield.screening.rescreen import rescreen
-from orbitshield.uncertainty.model import position_covariance, ric_matrix
+from orbitshield.uncertainty.model import ric_matrix
 
 log = logging.getLogger(__name__)
 
@@ -70,12 +70,12 @@ class Candidate:
 def _cache_for(conjunction: Conjunction, catalog: Catalog) -> screen.NearCache:
     """The near-asset samples of the screen this conjunction came from; screens again if there are none."""
     start = conjunction.tca_utc - timedelta(hours=conjunction.hours_to_tca)
-    c = screen.near_cache(conjunction.primary.norad_id)
+    c = screen.near_cache(conjunction.primary.norad_id, catalog._degradation)
     if (c is None or abs((c.start - start).total_seconds()) > 10 or c.catalog.generated_at != catalog.generated_at
             or c.catalog.count != catalog.count):
         log.info("no cached screen for %s: screening again for the re-screen", conjunction.id)
         screen.screen(catalog, conjunction.primary.norad_id, start.replace(microsecond=0))
-        c = screen.near_cache(conjunction.primary.norad_id)
+        c = screen.near_cache(conjunction.primary.norad_id, catalog._degradation)
     return c
 
 
@@ -99,7 +99,7 @@ def plan(conjunction: Conjunction, catalog: Catalog, pc_target: float = config.P
     tca_s = (tca - cache.start).total_seconds()
     s1, s2 = state_at(asset, tca), state_at(sec, tca)
     r1, v1, r2, v2 = s1[0], s1[1], s2[0], s2[1]
-    cov1, cov2 = position_covariance(*s1), position_covariance(*s2)
+    cov1, cov2 = state_covariance(s1), state_covariance(s2)
     hbr = config.HARD_BODY_RADIUS_KM
 
     def sgp4_states(secs: np.ndarray):
@@ -228,10 +228,10 @@ def _assessed(events, cache: screen.NearCache, conjunction: Conjunction, shift, 
     out = []
     for e in events:
         tca = cache.start + timedelta(milliseconds=round(e.tca_s * 1000))
-        r, v, age, perigee = state_at(asset, tca)
+        s = state_at(asset, tca)
         if shift is not None:
             dx = shift(e.tca_s)
-            r, v = r + dx[:3], v + dx[3:]
+            s = s._replace(r=s.r + dx[:3], v=s.v + dx[3:])
         c = Conjunction(
             id=f"{asset.norad_id}-{e.obj.norad_id}-{tca:%Y%m%dT%H%M%SZ}", primary=conjunction.primary,
             secondary=ConjunctionObject(norad_id=e.obj.norad_id, name=e.obj.name, object_type=e.obj.object_type,
@@ -239,7 +239,7 @@ def _assessed(events, cache: screen.NearCache, conjunction: Conjunction, shift, 
             tca_utc=tca, hours_to_tca=round(e.tca_s / 3600, 3), miss_distance_km=round(e.miss_km, 4),
             relative_speed_kms=round(e.rel_speed_kms, 4), pc=None, pc_method="pending", pc_mc=None,
             risk_score=None, risk_level="UNASSESSED", confidence=None, encounter_plane=None, briefing=None)
-        out.append(assess_states(c, (r, v, age, perigee), state_at(by_id[e.obj.norad_id], tca), monte_carlo))
+        out.append(assess_states(c, s, state_at(by_id[e.obj.norad_id], tca), monte_carlo))
     return out
 
 
@@ -264,7 +264,7 @@ def _verify(cand: Candidate, cache: screen.NearCache, conjunction: Conjunction, 
 
     # Pc and miss after (same covariances)
     s1 = state_at(cache.asset, conjunction.tca_utc)
-    cov1 = position_covariance(*s1)
+    cov1 = state_covariance(s1)
     x_tca = at(tca_s)
     p = encounter_plane(s1[0] + x_tca[:3], s1[1] + x_tca[3:], cov1, r2, v2, cov2)
     pc_after = foster_pc(p.miss, p.cov, config.HARD_BODY_RADIUS_KM)

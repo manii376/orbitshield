@@ -90,15 +90,22 @@ def parse_gp_json(text: str) -> tuple[list[TleRecord], dict[int, ObjectType], in
 
 
 def load_catalog(as_of: datetime | None = None, now: datetime | None = None,
-                 fetch: Fetcher = download_gp, cache_dir: Path | None = None) -> Catalog:
-    """Live catalog of all on-orbit objects (latest TLE each). TLE ages are relative to as_of (default now)."""
+                 fetch: Fetcher = download_gp, cache_dir: Path | None = None,
+                 fetch_allowed: bool = True, stale_ok: bool = True) -> Catalog:
+    """Live catalog of all on-orbit objects (latest TLE each). TLE ages are relative to as_of (default now).
+    fetch_allowed / stale_ok: see data/cache.cached_get. Raises RuntimeError when there is no usable data."""
     now = now or datetime.now(timezone.utc).replace(microsecond=0)
     path = (cache_dir or config.DATA_CACHE_DIR) / "spacetrack" / "gp.json"
     warnings: list[str] = []
-    text = cached_get(GP_QUERY, path, now, fetch, looks_like_gp_json, warnings)
+    text = cached_get(GP_QUERY, path, now, fetch, looks_like_gp_json, warnings, fetch_allowed, stale_ok)
     if text is None:
-        raise RuntimeError("No Space-Track data: download failed and there is no cache. " + "; ".join(warnings))
-    records, types, malformed = parse_gp_json(text)
+        raise RuntimeError("No Space-Track data: " + "; ".join(warnings))
+    try:
+        records, types, malformed = parse_gp_json(text)
+    except ValueError as exc:  # corrupt cache file
+        raise RuntimeError(f"Space-Track data unreadable: {exc}") from exc
+    if not records:
+        raise RuntimeError("Space-Track data has no usable TLEs")
     catalog = build_catalog(records, Source.LIVE, as_of or now, satcat=types, as_of=as_of)
     stale = sum(1 for o in catalog.objects if o.tle_age_days > config.STALE_TLE_DAYS)
     if stale:
