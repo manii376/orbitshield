@@ -168,19 +168,25 @@ def _truth(a: Satrec, b: Satrec, jd_c: float) -> tuple[float, float]:
     return jd_c, float(d.min())
 
 
-def test_planted_conjunction_end_to_end(mix):
+@pytest.fixture(scope="module")
+def planted(mix):
+    """Catalog with a secondary planted 1 km from the ISS ~7 h after its TLE epoch; (catalog, jd_c, truth jd, miss)."""
     iss = mix[25544]
     a = Satrec.twoline2rv(iss.tle_line1, iss.tle_line2)
     jd_c = a.jdsatepoch + a.jdsatepochF + 0.3  # ~7 h after the TLE epoch
     b, l1, l2 = _planted(a, jd_c, offset_km=1.0)
     jd_truth, miss_truth = _truth(a, b, jd_c)
-    assert miss_truth < 5.0
-
-    planted = iss.model_copy(update={"norad_id": PLANTED_ID, "name": "PLANTED (MOCK)", "object_type": ObjectType.DEBRIS,
-                                     "is_asset": False, "tle_line1": l1, "tle_line2": l2})
+    obj = iss.model_copy(update={"norad_id": PLANTED_ID, "name": "PLANTED (MOCK)", "object_type": ObjectType.DEBRIS,
+                                 "is_asset": False, "tle_line1": l1, "tle_line2": l2})
     others = [o for o in mix.values() if o.norad_id != 25544]
     catalog = Catalog(source=Source.SCENARIO, generated_at=_jd_to_dt(jd_c), count=len(mix) + 1,
-                      objects=[iss, planted, *others])
+                      objects=[iss, obj, *others])
+    return catalog, jd_c, jd_truth, miss_truth
+
+
+def test_planted_conjunction_end_to_end(planted):
+    catalog, jd_c, jd_truth, miss_truth = planted
+    assert miss_truth < 5.0
     start = _jd_to_dt(jd_c - 0.5 / 24).replace(microsecond=0)
     found = [c for c in engine.screen_asset(catalog, 25544, start, days=1 / 24) if c.secondary.norad_id == PLANTED_ID]
 
@@ -199,6 +205,43 @@ def test_planted_conjunction_end_to_end(mix):
     ConjunctionList.model_validate(result.model_dump())
     assert result.degradation.noise_km == 0.5 and result.asset.norad_id == 25544
     assert stats.candidates >= 1 and PLANTED_ID in {x.secondary.norad_id for x in result.conjunctions}
+
+
+@pytest.mark.parametrize("before_s,after_s,found", [
+    (3610.0, 10.0, True),  # window 3620 s (60.3 steps): TCA after the last whole step, missed before M-008
+    (10.0, 3600.0, True),  # TCA 10 s after the window start
+    (-20.0, 3600.0, False),  # TCA 20 s before the window start: bracket found, but outside, not reported
+    (3600.0, -20.0, False),  # TCA 20 s after the window end
+])
+def test_window_edges(planted, before_s, after_s, found):
+    catalog, _, jd_truth, _ = planted
+    tca = _jd_to_dt(jd_truth)
+    start = tca - timedelta(seconds=before_s)
+    days = (before_s + after_s) / 86400
+    hits = [c for c in engine.screen_asset(catalog, 25544, start, days=days) if c.secondary.norad_id == PLANTED_ID]
+    assert len(hits) == int(found)
+    if found:
+        assert abs((hits[0].tca_utc - tca).total_seconds()) < 1.0
+        assert abs(hits[0].hours_to_tca - before_s / 3600) < 1e-3
+
+
+def test_assess_planted_conjunction(planted):
+    catalog, jd_c, _, _ = planted
+    start = _jd_to_dt(jd_c - 0.5 / 24).replace(microsecond=0)
+    c = next(c for c in engine.screen_asset(catalog, 25544, start, days=1 / 24) if c.secondary.norad_id == PLANTED_ID)
+    a = engine.assess(c, catalog)
+    assert a.pc_method == "foster2d" and 0 < a.pc < 1
+    ep = a.encounter_plane
+    assert abs(ep.miss_x_km - c.miss_distance_km) < 1e-3 and abs(ep.miss_z_km) < 1e-3  # CARA frame: miss along x
+    assert ep.sigma_major_km >= ep.sigma_minor_km > 0 and -90 <= ep.angle_deg < 90 and ep.hbr_km == 0.02
+    assert a.risk_level != RiskLevel.UNASSESSED and 0 <= a.risk_score <= 100
+    assert (a.pc_mc is None) == (a.pc < 1e-5)
+    assert a.confidence is None and a.briefing is None
+    assert a.id == c.id and a.miss_distance_km == c.miss_distance_km
+
+    result = engine.run_pipeline(25544, start, days=1 / 24, catalog=catalog)
+    ConjunctionList.model_validate(result.model_dump())
+    assert all(x.pc_method == "foster2d" for x in result.conjunctions) and "Foster 2D" in result.notes
 
 
 def test_unknown_asset_raises(mix):
