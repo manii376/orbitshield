@@ -334,6 +334,6 @@ def _verify(cand: Candidate, cache: screen.NearCache, conjunction: Conjunction, 
                       for s, (x, y, z) in zip(traj_s, to_ecef(r))])
     when = (lambda s: cache.start + timedelta(milliseconds=round(s * 1000)))
     return {"pc_after": pc_after, "miss_after": float(np.linalg.norm(p.miss)), "alt_change": alt,
-            "max_disp": max_disp, "secondary": _assessed(after, cache, conjunction, shift, by_id, monte_carlo=True),
+            "max_disp": max_disp, "secondary": after_c,  # Foster only (pc_mc null): MC here cost ~5 s of a 12 s plan (M5.3)
             "return_dv_ms": float(ret_dv), "return_time": when(ret_s), "burn_time": when(tb),
             "before": pts(rt), "after": pts(rt + dtraj[:, :3])}
