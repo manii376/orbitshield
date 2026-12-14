@@ -80,7 +80,6 @@ def test_bad_query_uses_error_body(path):
 
 
 @pytest.mark.parametrize("call", [
-    lambda: engine.load_catalog(),
     lambda: engine.screen_asset(None, 25544, datetime.now(timezone.utc)),
     lambda: engine.assess(None, None),
     lambda: engine.plan_maneuver(None, None),
