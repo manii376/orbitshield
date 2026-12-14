@@ -35,6 +35,24 @@
 
 ## Log entries (newest first)
 
+### 2026-12-14 · Phase 0 · [shared] Workflow: Claude chat as planning assistant
+
+**Task:** Switch the workflow docs to Claude (chat) as the planning and prompt-writing assistant (agreed with Arjun).
+**What was done:**
+- `PROJECT_CONTEXT.md` v1.1: Section 0 renamed "Instructions for the planning assistant (Claude chat)"; Sections 1, 12.1, 12.2, 12.4 updated; Mani and Arjun each use their own Claude chat and upload PROJECT_CONTEXT.md + both logs at the start of a new chat.
+- Section 14: workflow row updated; new decision row "Claude chat replaces ChatGPT as planning/prompting assistant; Claude Code still builds".
+- `README.md`: same wording change.
+
+**Outputs:** PR from `mani/shared-claude-workflow`.
+**Files changed:** `PROJECT_CONTEXT.md`, `README.md`, `progress/MANI_LOG.md`
+**Tests / results:** grep finds the old tool name in PROJECT_CONTEXT.md/README.md only in the new decision row. No code changed.
+**Decisions:** Claude (chat) replaces the previous planning assistant (Section 14).
+**Placeholders / assumptions:** older log entries keep their original wording as a historical record.
+**Issues:** none.
+**Next:** M0.2 backend skeleton.
+
+---
+
 ### 2026-12-14 · Phase 0 · M0.1 GitHub repo created
 
 **Task:** Create the GitHub repo with the starter files, add Arjun as collaborator, protect `main`.

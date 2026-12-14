@@ -1,15 +1,15 @@
 # OrbitShield: Project Context
 
 **AICUXORA 2027 · Space Technology track · Problem Statement 1**
-**Team:** Mani and Arjun · **File version:** 1.0 · **Last updated:** 2026-12-14
+**Team:** Mani and Arjun · **File version:** 1.1 · **Last updated:** 2026-12-14
 
-> This is the single source of truth for the project. Upload it, together with `progress/MANI_LOG.md` and `progress/ARJUN_LOG.md`, at the start of every ChatGPT session. Claude Code reads `CLAUDE.md`, which points here.
+> This is the single source of truth for the project. Upload it, together with `progress/MANI_LOG.md` and `progress/ARJUN_LOG.md`, at the start of every new Claude (chat) conversation. Claude Code reads `CLAUDE.md`, which points here.
 >
 > If this file and a log disagree about **status**, the newest log entry wins. If they disagree about **ownership or contracts**, this file wins until both Mani and Arjun change it.
 
 ## Contents
 
-0. Instructions for ChatGPT
+0. Instructions for the planning assistant (Claude chat)
 1. Team and tools
 2. The hackathon problem
 3. How we got here
@@ -21,7 +21,7 @@
 9. Git workflow
 10. Build plan: phases, tasks, gates
 11. Communication and progress logs
-12. How we use ChatGPT and Claude Code
+12. How we use Claude (chat) and Claude Code
 13. Definition of done
 14. Decisions log
 15. Glossary
@@ -31,7 +31,7 @@
 
 ---
 
-## 0. Instructions for ChatGPT (read first)
+## 0. Instructions for the planning assistant (Claude chat) (read first)
 
 You are the planning and prompting assistant for a two-person hackathon team: **Mani** and **Arjun**. They build with Claude Code, and you help them think, plan, and write precise prompts for Claude Code.
 
@@ -57,7 +57,7 @@ Both of them test, rehearse, and must be able to answer any judge question.
 
 **Tools**
 
-- **ChatGPT:** thinking, planning, explaining, writing Claude Code prompts. Gets context from this file and the two logs.
+- **Claude (chat):** thinking, planning, explaining, writing Claude Code prompts. Mani and Arjun each use their own Claude chat; at the start of a new chat, upload this file and both logs.
 - **Claude Code:** writes, runs and tests code inside the repo. Reads `CLAUDE.md` automatically.
 - **GitHub:** one shared repository; `main` is protected and every change arrives by pull request.
 - **Daily sync:** a 10-minute call or chat each morning (Section 11).
@@ -660,18 +660,18 @@ Task IDs: `M` = Mani, `A` = Arjun, `B` = both. Day numbers assume a 10-day build
 
 ---
 
-## 12. How we use ChatGPT and Claude Code
+## 12. How we use Claude (chat) and Claude Code
 
 ### 12.1 The loop for each task
 
-1. Open ChatGPT. Upload `PROJECT_CONTEXT.md`, `MANI_LOG.md` and `ARJUN_LOG.md`. Use the opener in 12.2.
-2. ChatGPT writes a Claude Code prompt using the template in 12.3.
+1. Start a new chat in your own Claude (chat). Upload `PROJECT_CONTEXT.md`, `MANI_LOG.md` and `ARJUN_LOG.md`. Use the opener in 12.2.
+2. Claude (chat) writes a Claude Code prompt using the template in 12.3.
 3. On your own branch, paste the prompt into Claude Code in the repo.
 4. Claude Code writes the code and tests and runs them. Read what it wrote and ask it to explain anything unclear; this is your preparation for judge questions.
 5. Claude Code appends an entry to your log. Check it.
 6. Commit, open the PR, merge when tests pass (Section 9).
 
-### 12.2 ChatGPT session opener
+### 12.2 Claude (chat) session opener
 
 ```
 I'm <Mani|Arjun>. I've uploaded PROJECT_CONTEXT.md and both progress logs.
@@ -711,7 +711,7 @@ using the entry template in that file.
 ### 12.4 Good habits
 
 - One task per prompt; ask for tests every time.
-- Never paste passwords, tokens or `.env` contents into ChatGPT or Claude Code prompts.
+- Never paste passwords, tokens or `.env` contents into Claude (chat) or Claude Code prompts.
 - If Claude Code wants to touch the other person's area, stop and write a request in your log instead.
 - Check AICUXORA's rules on AI-generated code (Section 17) and be ready to explain every part yourselves.
 
@@ -747,7 +747,8 @@ using the entry template in that file.
 | 2026-12-14 | Demo scenarios precomputed; backup video recorded | The stage demo cannot fail |
 | 2026-12-14 | Protected asset: an ISRO Earth-observation satellite (Cartosat-3 preferred); ISS during development | Relevance to Indian judges |
 | 2026-12-14 | No code copied from AGPL projects (e.g. KeepTrack); inspiration only | AGPL would force our project's licence |
-| 2026-12-14 | ChatGPT for planning and prompts; Claude Code for building | Team's chosen workflow |
+| 2026-12-14 | Claude (chat) for planning and prompts; Claude Code for building | Team's chosen workflow |
+| 2026-12-14 | Claude chat replaces ChatGPT as planning/prompting assistant; Claude Code still builds | One tool family for planning and building; agreed by Mani and Arjun |
 | 2026-12-14 | Each person edits only their own log; this file changes through `[shared]` PRs | No merge conflicts on shared context |
 
 ---
