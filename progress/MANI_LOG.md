@@ -11,25 +11,26 @@
 *(Overwrite this block at every update.)*
 
 - **Last updated:** 2026-12-14
-- **Phase:** 2 done (screening and live conjunctions); Phase 3 (uncertainty and collision probability) next
-- **Working on:** nothing in progress; last prompt M-007 (M2.1–M2.4)
-- **Branch:** none (mani/M2-screening merged)
+- **Phase:** 3 done (uncertainty and collision probability); Phase 4 (risk ranking and maneuver planning) next
+- **Working on:** nothing in progress; last prompt M-008 (fixes + M3.1–M3.4)
+- **Branch:** none (mani/M3-uncertainty-pc merged)
 - **Blocked by:** nothing
-- **Contracts v1 signed off:** not yet (B0.2). Pending with it: the contract change proposal "`load_catalog` default `auto`" (see M1.1b entry).
+- **Contracts v1 signed off:** not yet (B0.2). Pending with it: three contract changes (`load_catalog` default `auto`; default asset Cartosat-3 44804; output times with exactly 3 decimals). See Notes for Arjun.
 - **Next 3 tasks:**
-  1. **M3.1 Covariance model vs TLE age.**
-     - What: a position-uncertainty model in the RIC frame (radial, in-track, cross-track) whose sigmas grow with TLE age, in-track fastest, per orbit regime (LEO/MEO/GEO/HEO).
-     - Values: marked `# PLACEHOLDER` until M3.2 calibrates them.
-     - Negative ages (future epochs) are clamped to 0.
-     - Depends on: the M1.2 states (TEME r/v give the RIC axes) and the M1.1b TLE ages.
-  2. **M3.2 Calibration script.**
-     - What: for many objects, propagate an older TLE to a newer TLE's epoch, measure the RIC error, fit sigma growth vs age per regime, and save the parameters that M3.1 loads.
-     - Depends on: M3.1's model form, and a TLE history. Options: successive Space-Track/CelesTrak cache downloads, or Space-Track's bulk yearly zip files. Their policy forbids repeated GP_HISTORY API queries (1/lifetime).
-  3. **M3.3 Foster 2D Pc + Monte Carlo cross-check.**
-     - What: combine both objects' covariances at TCA and project them onto the encounter plane (perpendicular to the relative velocity), filling `encounter_plane`. Integrate the 2D Gaussian over the hard-body circle (`HARD_BODY_RADIUS_KM`) to get `pc`, cross-check with Monte Carlo (`MONTE_CARLO_SAMPLES`) for `pc_mc`, and set `pc_method: "foster2d"`.
-     - Depends on: M3.1 covariances and the M2.2 conjunctions (TCA, states).
-  - After these: M3.4 NASA CARA Pc test cases, then M4.1 risk score/levels.
-- **Also open (both):** B0.1 Space-Track registration for Arjun, if not done; B0.2 contracts v1 sign-off.
+  1. **M4.1 Confidence and briefings.**
+     - What: a documented `confidence` formula (0–1) that falls with TLE age at TCA (both objects), with how much Pc depends on the uncertainty model (e.g. Pc's sensitivity to scaling the covariance: the dilution region), and with missing data. Template `briefing` sentences in the Section 8.3.2 style ("1 in N", threshold, recommendation).
+     - Score and level already exist (M3.3, `risk/assess.py`); M4.1 adds confidence and briefing and fills them in `assess`.
+     - Depends on: M3.3 outputs (pc, encounter_plane, ages); M4.2 for the burn recommendation in the briefing (use a placeholder sentence until then).
+  2. **M4.2 Maneuver planner.**
+     - What: search burn time (48 h before TCA to 1 orbit before, every quarter orbit) × direction (in-track first, then radial, cross-track) × Δv (0.005–1.0 m/s).
+     - Each option uses the delta method: two-body + J2 `solve_ivp` from the asset's state at burn time with and without the burn, and the difference added to the SGP4 trajectory. Then the new miss and Pc are computed with `risk/pc.py`.
+     - Pick the smallest Δv with Pc_after ≤ 1e-6; fill `options` and `recommended`.
+     - Depends on: M3.3 (`encounter_plane`, `foster_pc`, covariances at TCA).
+  3. **M4.3 Re-screen and constraints.**
+     - What: re-screen the post-burn asset trajectory against the candidates; reject options that create new conjunctions above the trigger; check the altitude change against 1 km; plan the return burn after TCA; fill `secondary_conjunctions`, `constraints` and `return_burn`.
+     - Depends on: M4.2 and the M2.2 `screen_trajectories` core (it takes arbitrary asset arrays).
+  - After these: M4.4 `/api/conjunctions/{id}/maneuver` and `/api/scenarios` live.
+- **Also open (both):** B0.1 Space-Track registration for Arjun, if not done; B0.2 contracts v1 sign-off (with the three pending changes).
 
 ## Requests for Arjun
 
@@ -56,11 +57,219 @@
     - Unknown `asset_id` returns 404 `ASSET_NOT_FOUND`; a failed screen returns 500 `SCREENING_FAILED` (the next request retries).
     - `?mock=true` returns the example.
   - `tca_utc` now has fractional seconds, e.g. `2026-12-15T15:30:52.456000Z` (still ISO 8601 with `Z`; `new Date(...)` parses it). The conjunction `id` keeps whole seconds.
-- **Pending contract change proposal, please approve with your contracts v1 sign-off (B0.2):** `engine.load_catalog(source: str = "celestrak", ...)` becomes `load_catalog(source: str = "auto", ...)` (Section 8.4). `"auto"` uses Space-Track when credentials are in `.env`, otherwise CelesTrak; `"spacetrack"` is a new explicit value. Your planned `source="file"` calls are unchanged. Details are in my M1.1b log entry. Once you approve, a `[shared]` PR updates Section 8.4.
+- **/api/conjunctions now has real Pc (M3.3, prompt M-008):** A2.3 (encounter view) and A3.1 can switch to LIVE.
+  - Every conjunction is assessed: `pc` (Foster 2D), `pc_method: "foster2d"`, `risk_score` and `risk_level` per Section 5.2, and `encounter_plane` filled.
+  - `pc_mc` is a number only when Pc ≥ 1e-5 (100,000 Monte Carlo samples can't resolve smaller values); otherwise `null`.
+  - `confidence` and `briefing` stay `null` until M4.1.
+  - Encounter-plane convention (same as NASA CARA): x points along the miss vector, so `miss_z_km` is always 0 and `miss_x_km` equals the miss distance. `angle_deg` is the ellipse's major axis measured from x toward z, in [-90, 90). Draw the ellipse at the origin and the hard-body circle at (miss_x, miss_z), or the reverse: Pc is the same.
+  - Real values can be tiny, e.g. `8.1e-140`: show "< 1e-10" or "1 in N" with a floor.
+  - Sigmas can be tens of km (old or low-altitude TLEs), much bigger than the miss.
+- **Default asset is now Cartosat-3 (NORAD 44804)**, catalog name "CARTOSAT 3": for `/api/catalog`, `/api/conjunctions` and the start-up screen. Use `?asset_id=25544` for the ISS.
+  - Arjun's local `.env` (`ASSET_NORAD_ID`) needs the same change.
+  - The first Cartosat-3 screen takes ~65 s after server start, with 503 `SCREENING_IN_PROGRESS` until then.
+- **Times now always have exactly 3 decimals**, e.g. `2026-12-18T03:50:26.734Z`, in every response, including `generated_at`, `epoch_utc` and mock responses. The example files in `contracts/examples/` still use 0 decimals (valid input); the API re-serialises them with `.000Z`. `new Date(...)` parses both. The conjunction `id` keeps whole seconds.
+- **Catalog numbers above 99999** (1,640 objects in the current catalog, e.g. BABY BIRD 100893) use the Alpha-5 TLE format: `1 A0893U ...` (A = 10, so A0893 = 100893).
+  - `norad_id` in our JSON is always the full integer (100893). Use it as the ID, never `satrec.satnum`.
+  - satellite.js (current docs): `twoline2satrec` parses these TLEs and propagates them normally, but `satrec.satnum` is the string `'A0893'`. Newer versions have `alpha5ToNumber` to convert it. Not checked: which satellite.js version you use, or whether an older one fails on them; please test one with BABY BIRD.
+- **Pending contract changes, please approve with your contracts v1 sign-off (B0.2):**
+  1. Default asset Cartosat-3 (44804) instead of the ISS (PROJECT_CONTEXT.md 5.2 and Section 14, v1.3).
+  2. Output times with exactly 3 decimals (Section 8.1 and Section 14, v1.3).
+  3. Earlier proposal: `engine.load_catalog(source: str = "celestrak", ...)` becomes `load_catalog(source: str = "auto", ...)` (Section 8.4). `"auto"` uses Space-Track when credentials are in `.env`, otherwise CelesTrak; `"spacetrack"` is a new explicit value. Your planned `source="file"` calls are unchanged. Details are in my M1.1b log entry. Once you approve, a `[shared]` PR updates Section 8.4.
 
 ---
 
 ## Log entries (newest first)
+
+### 2026-12-14 · Phase 3 · M3.4 NASA CARA validation (prompt M-008)
+
+**Task:** Port NASA CARA's 2D Pc (Foster) unit-test cases into pytest and match them within CARA's tolerance.
+**What was done:**
+- Source: github.com/nasa/CARA_Analysis_Tools (commit 4d1d54e, 2026-12-07), `DistributedMatlab/ProbabilityOfCollision/UnitTests/Pc2D_Foster_UnitTest.m`.
+- Ported 12 cases into `backend/tests/fixtures/cara_pc2d_foster.json` (source and NASA Open Source Agreement noted in the file and the test):
+  - `testCircularHBR`: Omitron Test Case 01, km, HBR 20 m, expected 2.70601573490125e-05.
+  - `testAlfano`: Alfano 2009 cases 1–11. Inputs are the at-TCA ECI states and the position block of the 6×6 covariances from `DataFiles/AlfanoInputData/Alfano_2009_Test_Cases/Case<N> data at TCA.xls`, read with CARA's own row layout (`get_alfano_test_case.m`). Units are m. HBRs and expected values are from the unit test.
+- Tolerance: CARA's `RelTol` 0.001 for every case.
+- Not ported:
+  - `testSquareHBR` and `testEqAreaSquareHBR`: square hard bodies, which we don't support.
+  - `testNonPositiveDefinite`: needs CARA's CDM reader and an RTN→J2000 covariance conversion.
+  - `testInvlidHBRType`: a MATLAB error-type check.
+- Our Foster uses CARA's encounter frame and CARA's eigenvalue clip (1e-4·HBR)².
+**Outputs:** 12 of 12 match. **Worst relative error: 1.11e-4 (Alfano case 05, LEO, linear)**, against a tolerance of 1e-3; the next worst are cases 09/10 (5.3e-5) and 04 (2.7e-5). Monte Carlo (100,000 samples) agrees with Foster within 5 binomial standard errors on the 10 cases with Pc > 1e-3.
+**Files changed:** `backend/tests/fixtures/cara_pc2d_foster.json` (new), `backend/tests/test_pc.py` (new)
+**Tests / results:** all pass (totals in the M3.3 entry).
+**Decisions:** none.
+**Placeholders / assumptions:** none.
+**Issues:** none.
+**Next:** M4.1.
+
+---
+
+### 2026-12-14 · Phase 3 · M3.3 Collision probability (prompt M-008)
+
+**Task:** Encounter plane, Foster 2D Pc, Monte Carlo cross-check, risk score and level; `engine.assess`, `run_pipeline` and `/api/conjunctions` assessed.
+**What was done:**
+- `risk/pc.py`:
+  - `encounter_plane`: y along the relative velocity, z along r×v, x = y×z (CARA's frame, so the miss lies on x). Projects r2−r1 and the summed 3×3 position covariances.
+  - `foster_pc`: in the covariance's principal axes, the narrow axis is an exact normal probability (log-space, no tail cancellation), leaving a 1D `quad` over x = HBR·sin θ (relative tolerance 1e-10). Eigenvalues are clipped at (1e-4·HBR)² as CARA does.
+  - `ellipse` gives sigma_major, sigma_minor and the major-axis angle from x toward z, in [-90, 90).
+  - `pc_monte_carlo`: 3D samples of the relative position from the summed covariance; a hit is a sample whose straight-line pass (distance ⟂ relative velocity) is within HBR; fixed seed.
+- `risk/assess.py`:
+  - `assess` runs SGP4 for both TLEs at TCA. Each object's RIC sigmas come from its TLE age at TCA, rotated to TEME and summed. Then Foster Pc, with Monte Carlo only when Pc ≥ `MONTE_CARLO_MIN_PC` (1e-5, new config default).
+  - `risk_score` and `risk_level` follow Section 5.2 (the contract examples give 74 and 42, as listed). `confidence` and `briefing` stay null (M4.1).
+  - `assess_all` adds a sentence on the Pc method and calibration status to `notes`.
+- `engine.assess` is real. `run_pipeline` = load → screen → assess. The API's `run_screen` assesses too (`pc_method: "foster2d"`).
+**Outputs:** see "Real run" below. A live server start gave the first 200 for Cartosat-3 (17 assessed conjunctions, valid `ConjunctionList`) after its ~65 s screen; `?asset_id=25544` started its own screen (503 meanwhile).
+**Files changed:** `backend/orbitshield/risk/pc.py`, `risk/assess.py` (new), `engine.py`, `api/main.py`, `config.py`, `screening/screen.py` (notes), `backend/tests/test_pc.py`, `test_screening.py`, `test_api.py`
+**Tests / results:** `pytest backend/tests`: **144 passed** (92 before).
+- +35 Pc tests: 12 CARA cases plus a count check, 10 Monte Carlo cross-checks, and 12 contract-example/plane/ellipse/limit/score/level tests.
+- +8 uncertainty, +4 window-edge, +1 assessed planted conjunction, +4 time-format and +1 Alpha-5 tests.
+- −1: the `assess` stub case.
+**Decisions:**
+- The encounter frame follows CARA (miss on x, `miss_z_km` = 0), so the code validated against CARA is the code that runs in production.
+- Monte Carlo is applied only for Pc ≥ 1e-5, as asked.
+**Placeholders / assumptions:**
+- The same hard-body radius (20 m) for every pair.
+- Straight-line relative motion at TCA (fine for these 1–15 km/s encounters; the slow 1.25 km/s pairs are the least linear).
+- RIC axes are treated as uncorrelated.
+**Issues:**
+- At 1.4e-5, the Monte Carlo estimate is 1 hit in 100,000, consistent with Foster but only to ±100% (Poisson). The threshold rule makes this the usual case for real events.
+- Many real events sit in the "dilution region": the uncertainty is so large that Pc *drops* as it grows. M4.1's confidence must reflect this.
+**Real run (Cartosat-3 44804, 7 days from 2026-12-14 18:02:06Z, 32,655 objects, 12,833 candidates, 64.6 s in total, assessment < 2 s):** 17 conjunctions, by Pc:
+
+| Secondary | NORAD | Type | TCA (UTC) | Miss km | Pc | pc_mc | Level | Score |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| CZ-4C DEB | 37567 | DEBRIS | 12-18 03:50 | 1.343 | 1.39e-5 | 1.0e-5 | MEDIUM | 52 |
+| OBJECT A | 100651 | PAYLOAD | 12-20 07:04 | 2.339 | 8.47e-6 | null | MEDIUM | 40 |
+| MARS-1 | 68830 | PAYLOAD | 12-20 04:57 | 1.908 | 7.23e-6 | null | MEDIUM | 40 |
+| FOSSASAT2E19 (TAT-E) | 62676 | PAYLOAD | 12-19 03:37 | 0.931 | 6.79e-6 | null | MEDIUM | 44 |
+| LEGION 4 | 60453 | PAYLOAD | 12-18 20:01 | 3.123 | 4.95e-6 | null | MEDIUM | 44 |
+| BABY BIRD | 100893 | PAYLOAD | 12-18 17:21 | 1.553 | 1.49e-6 | null | MEDIUM | 38 |
+| SPRITE | 100954 | PAYLOAD | 12-20 00:57 | 4.987 | 1.01e-6 | null | MEDIUM | 31 |
+| COSMOS 2251 DEB | 40799 | DEBRIS | 12-21 08:57 | 1.897 | 6.30e-7 | null | LOW | 23 |
+| CELTEE 1 | 41850 | PAYLOAD | 12-18 19:19 | 4.892 | 2.90e-11 | null | LOW | 13 |
+| CELTEE 1 | 41850 | PAYLOAD | 12-18 17:44 | 4.248 | 2.81e-11 | null | LOW | 13 |
+| SATELIOT_8 | 100952 | PAYLOAD | 12-16 19:30 | 3.861 | 8.76e-12 | null | LOW | 21 |
+| SPRITE | 100954 | PAYLOAD | 12-20 00:10 | 4.611 | 6.08e-15 | null | LOW | 7 |
+| GYEONGGISAT-2A | 100950 | PAYLOAD | 12-16 19:30 | 2.289 | 5.03e-20 | null | LOW | 21 |
+| OBJECT A | 59917 | PAYLOAD | 12-18 12:37 | 4.654 | 5.20e-26 | null | LOW | 14 |
+| GEN1A-2 | 69005 | PAYLOAD | 12-15 17:37 | 4.645 | 3.89e-39 | null | LOW | 26 |
+| SBSS (USA 216) | 37168 | PAYLOAD | 12-16 09:28 | 4.340 | 4.94e-84 | null | LOW | 23 |
+| ORBASTRO-JEN1 | 69006 | PAYLOAD | 12-15 03:23 | 4.075 | 8.14e-140 | null | LOW | 28 |
+
+- **Highest Pc:** CZ-4C DEB (37567), 1.39e-5 at a 1.343 km miss: a 13.9 km/s crossing whose small uncertainty ellipse (6.5 × 0.44 km) is oriented toward the hard body.
+- **Deceptive-miss candidates:**
+  - The *smallest* miss, FOSSASAT2E19 at 0.931 km, has only half the top Pc (6.8e-6). It is a slow 2.1 km/s pass, and its 26 km ellipse dilutes the probability.
+  - A *larger* miss can carry a far higher Pc: LEGION 4 at 3.123 km has Pc 4.95e-6, while GYEONGGISAT-2A at 2.289 km has 5.0e-20. The latter's thin 6.5 × 0.27 km ellipse points away from the hard body.
+  - The best demo pair is GYEONGGISAT-2A vs LEGION 4 (miss up, Pc up 10^14×), or FOSSASAT vs CZ-4C for "closest is not most dangerous".
+- No event reaches the 1e-4 manoeuvre trigger this week. HIGH/CRITICAL demos will come from scenarios (A4.2).
+- **Foster vs Monte Carlo on real events:** only CZ-4C DEB qualifies (Pc ≥ 1e-5): Foster 1.39e-5 vs MC 1.0e-5 (1 hit of 100,000, 1.39 expected): consistent. On the 10 CARA cases with Pc > 1e-3 they agree within 5 standard errors.
+**Next:** M3.4.
+
+---
+
+### 2026-12-14 · Phase 3 · M3.2 Calibration from TLE history (prompt M-008)
+
+**Task:** Fit the M3.1 model from Space-Track TLE history: ~300 objects per regime, 30 days.
+**What was done:** `uncertainty/calibrate.py` (`python -m orbitshield.uncertainty.calibrate`).
+- **Space-Track policy** (documentation page, read 2026-12-14):
+  - `gp_history` is "1 / lifetime": "Once you download an object's history, you need to store it on your own servers; do not download it again".
+  - "For queries of many objects or large date ranges", it recommends the yearly zip files.
+  - Overall limits: < 30 requests/min and < 300/hour.
+- **What we did:** one `gp_history` query per regime (2 in total; each is login, query, logout = 6 requests), with comma-separated integer NORAD IDs and `EPOCH/2026-11-14--2026-12-15`.
+  - The results are cached in `data/cache/spacetrack/gp_history_{low,high}.json` with their ID lists. The script never queries again while those files exist; refits reuse them.
+  - **Deviation to note:** 300 objects per query is arguably "many objects", for which Space-Track prefers the zip files. We judged 2 one-off 30-day queries acceptable and will not repeat them. Use the zip files if more history is ever needed.
+- **Sample:**
+  - From the current catalog: LEO objects (apogee < 2000 km, perigee ≥ 300 km) with a TLE under 3 days old, Starlink excluded (its frequent autonomous manoeuvres would dominate the < 600 km errors).
+  - Regimes: "low" perigee < 600 km, "high" ≥ 600 km. 300 objects each, random with seed 42.
+- **Method:**
+  - **Deviation:** every TLE pair of an object 0–10 days apart, not only consecutive pairs. Consecutive pairs are ~0.3 d apart for most objects and would leave the 2–10 d bins nearly empty.
+  - The older TLE is propagated to the newer one's epoch. The position and velocity error are taken in the newer TLE's RIC frame.
+  - 0.5-day bins. Per bin and axis, |e − median| > 5 × 1.4826 × MAD is dropped (manoeuvres, cross-tags; 6–16% of pairs per bin), then the RMS is taken.
+  - Fit: a, b, c ≥ 0 by NNLS on relative residuals, weighted by √pairs / RMS. A first fit on absolute residuals missed the < 2 d bins by up to 3×; this one follows every bin closely.
+- Outputs: `backend/orbitshield/uncertainty/calibration.json` (parameters, counts, per-bin RMS) and `notebooks/mani/calibration_rms_vs_age.png`.
+**Outputs (samples and fitted 1-sigma):**
+
+| Regime | Objects | TLEs | Pairs | Axis | 1 d | 3 d | 7 d |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| low (perigee < 600 km) | 300 | 30,829 | 767,393 | radial | 0.072 km | 0.225 km | 0.630 km |
+| | | | | in-track | 0.798 km | 6.336 km | 34.02 km |
+| | | | | cross-track | 0.041 km | 0.120 km | 0.309 km |
+| high (≥ 600 km, LEO) | 300 | 26,967 | 547,626 | radial | 0.054 km | 0.155 km | 0.362 km |
+| | | | | in-track | 0.163 km | 0.610 km | 2.543 km |
+| | | | | cross-track | 0.056 km | 0.166 km | 0.392 km |
+
+**Files changed:** `backend/orbitshield/uncertainty/calibrate.py`, `uncertainty/calibration.json` (new), `notebooks/mani/calibration_rms_vs_age.png` (new), `backend/tests/test_uncertainty.py`, `requirements.txt` (Mani section: `matplotlib`)
+**Tests / results:**
+- Synthetic errors with a known quadratic growth are recovered within 8% at 1, 3 and 7 d.
+- The history download happens once, then comes from the cache (fake fetch, URL checked).
+- Identical TLEs give no pairs.
+**Decisions:** all pairs up to 10 days instead of consecutive pairs; Starlink excluded; a relative-residual fit (all three noted above).
+**Placeholders / assumptions:**
+- **Limitation: the newer TLE is a proxy for truth, not truth.** Its own error is included, which mainly raises the intercept.
+- The outlier cut makes the sigmas describe well-behaved objects; manoeuvring objects are under-represented.
+- Calibrated on the current (high) solar activity.
+- Objects above 2000 km use the "high" parameters, which were not calibrated for them.
+**Issues:** the in-track error below 600 km grows fast (34 km at 7 days), so old debris TLEs there give very diluted Pc.
+**Next:** M3.3.
+
+---
+
+### 2026-12-14 · Phase 3 · M3.1 Uncertainty model (prompt M-008)
+
+**Task:** Per-object RIC position uncertainty growing with TLE age, per orbit regime, with velocity uncertainty.
+**What was done:** `uncertainty/model.py`.
+- σ_axis(age) = a + b·age + c·age² for radial, in-track and cross-track (km) and for the three velocity axes (km/s, fitted the same way in M3.2).
+- Negative ages count as 0. Two regimes are split at perigee 600 km.
+- `position_covariance(r, v, age, perigee)` = Mᵀ·diag(σ²)·M, with M's rows the R, I, C unit vectors, in the frame of r, v (TEME).
+- Parameters load from `calibration.json`; if it is missing, the `# PLACEHOLDER` values in the module are used (test-covered).
+**Outputs:** none beyond the module (numbers in M3.2).
+**Files changed:** `backend/orbitshield/uncertainty/model.py` (new)
+**Tests / results:**
+- Sigmas grow with age, with in-track the largest.
+- Negative age equals age 0.
+- The regime split works.
+- The calibration file loads with counts; a missing file falls back to the placeholders.
+- The RIC→inertial rotation is checked against a hand-built case.
+**Decisions:** velocity uncertainty is calibrated like position (consistent and cheap). Pc uses only the position covariance.
+**Placeholders / assumptions:**
+- The placeholder parameters are used only without `calibration.json`.
+- RIC axes are uncorrelated.
+**Issues:** none.
+**Next:** M3.2.
+
+---
+
+### 2026-12-14 · Phase 3 · M-007 fixes: default asset, 3-decimal times, window edges, Alpha-5 (prompt M-008)
+
+**Task:** Part 0 of M-008.
+**What was done:**
+- **Default asset Cartosat-3 (44804):**
+  - `config.ASSET_NORAD_ID` default, the `.env.example` line and the local `.env` line (only that line).
+  - The start-up screen uses it; the ISS is still available via `?asset_id=25544`.
+  - Tests now pin the ISS through an autouse fixture (`tests/conftest.py`), so they no longer depend on the local `.env`; the live API tests pass `asset_id=25544`.
+- **Times:**
+  - `models.UtcTime` serialises every contract time to JSON as `YYYY-MM-DDTHH:MM:SS.mmmZ` (UTC, sub-ms truncated). Inputs with 0, 3 or more decimals and any offset are accepted.
+  - The contract example files are unchanged (0 decimals, valid input); the tests compare against them after normalising to `.000Z`.
+- **Window edges:**
+  - The screening grid now starts one coarse step before the window and ends one step after it, rounded up to whole steps. TCAs outside [start, start + days] are dropped, and `hours_to_tca` stays relative to the window start.
+  - Honest scope: with the default 7 days at 60 s, the old grid already covered both edges. The fix matters when the window isn't a whole number of steps: a 3,620 s window missed a TCA 10 s before its end (the new test fails on the old code and passes now).
+- **Alpha-5:**
+  - 1,640 catalog objects have NORAD > 99999. Their TLEs use Alpha-5, e.g. `1 A0893U 26227L ...` for 100893.
+  - python-sgp4 2.27 parses them: `satnum` 100893, `satnum_str` "A0893", and they propagate normally.
+  - Our `parse_norad_id` already handled them. A new test uses the real BABY BIRD TLE through parse, SGP4 and JSON (`"norad_id":100893`).
+- **[shared] PROJECT_CONTEXT.md v1.3:** Section 5.2 asset row (Cartosat-3 44804, ISS for testing), Section 8.1 times (3 decimals), and two Section 14 rows dated 2026-12-14. Both are listed for Arjun's B0.2 sign-off.
+**Outputs:** n/a.
+**Files changed:**
+- `backend/orbitshield/config.py`, `models.py`, `screening/screen.py`
+- `backend/tests/conftest.py` (new), `test_api.py`, `test_contracts.py`, `test_data.py`, `test_screening.py`
+- `.env.example`, `PROJECT_CONTEXT.md`
+**Tests / results:** all pass (totals in the M3.3 entry).
+**Decisions:** default asset Cartosat-3; 3-decimal times (PROJECT_CONTEXT.md Section 14).
+**Placeholders / assumptions:** none.
+**Issues:** satellite.js was not tested with Alpha-5 TLEs (Arjun's side; see Notes for Arjun).
+**Next:** M3.1.
+
+---
 
 ### 2026-12-14 · Phase 2 · M2.4 Live /api/conjunctions (prompt M-007)
 

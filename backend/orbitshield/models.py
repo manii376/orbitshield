@@ -1,18 +1,31 @@
 """Pydantic models: the code form of the interface contracts (PROJECT_CONTEXT.md Section 8, v1).
 
 Every API response and every engine.py return value is one of these models.
-Units follow Section 8.1: km, km/s, Δv in m/s, ISO 8601 UTC times with `Z`, plain-float
+Units follow Section 8.1: km, km/s, Δv in m/s, ISO 8601 UTC times with `Z` and exactly 3 decimals
+(e.g. 2026-12-15T15:30:52.456Z; inputs may have 0 or 3), plain-float
 probabilities. `None` (JSON `null`) means "not yet computed".
 Unknown fields are rejected so that drift from the contract fails loudly in tests.
 """
 
+from datetime import datetime, timezone
 from enum import StrEnum
+from typing import Annotated
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict
+from pydantic import AwareDatetime, BaseModel, ConfigDict, PlainSerializer
 
 
 class ContractModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+def utc_ms(dt: datetime) -> str:
+    """ISO 8601 UTC with exactly 3 decimals and Z, e.g. 2026-12-15T15:30:52.456Z (sub-ms truncated)."""
+    dt = dt.astimezone(timezone.utc)
+    return f"{dt:%Y-%m-%dT%H:%M:%S}.{dt.microsecond // 1000:03d}Z"
+
+
+# Every contract time: parsed as an aware datetime, serialised to JSON by utc_ms.
+UtcTime = Annotated[AwareDatetime, PlainSerializer(utc_ms, return_type=str, when_used="json")]
 
 
 # --- Enums (Section 8.1) ---
@@ -53,7 +66,7 @@ class CatalogObject(ContractModel):
     name: str
     object_type: ObjectType
     is_asset: bool
-    epoch_utc: AwareDatetime
+    epoch_utc: UtcTime
     tle_age_days: float
     tle_line1: str
     tle_line2: str
@@ -61,7 +74,7 @@ class CatalogObject(ContractModel):
 
 class Catalog(ContractModel):
     source: Source
-    generated_at: AwareDatetime
+    generated_at: UtcTime
     notes: str | None = None
     count: int
     objects: list[CatalogObject]
@@ -76,7 +89,7 @@ class AssetRef(ContractModel):
 
 
 class Window(ContractModel):
-    start_utc: AwareDatetime
+    start_utc: UtcTime
     days: float
 
 
@@ -111,7 +124,7 @@ class Conjunction(ContractModel):
     id: str  # <primary>-<secondary>-<TCA as YYYYMMDDTHHMMSSZ>
     primary: ConjunctionObject
     secondary: ConjunctionObject
-    tca_utc: AwareDatetime
+    tca_utc: UtcTime
     hours_to_tca: float
     miss_distance_km: float
     relative_speed_kms: float
@@ -127,7 +140,7 @@ class Conjunction(ContractModel):
 
 class ConjunctionList(ContractModel):
     source: Source
-    generated_at: AwareDatetime
+    generated_at: UtcTime
     notes: str | None = None
     asset: AssetRef
     window: Window
@@ -139,7 +152,7 @@ class ConjunctionList(ContractModel):
 
 
 class RecommendedBurn(ContractModel):
-    burn_time_utc: AwareDatetime
+    burn_time_utc: UtcTime
     hours_before_tca: float
     direction: Direction
     delta_v_ms: float
@@ -148,7 +161,7 @@ class RecommendedBurn(ContractModel):
 
 
 class ManeuverOption(ContractModel):
-    burn_time_utc: AwareDatetime
+    burn_time_utc: UtcTime
     direction: Direction
     delta_v_ms: float
     pc_after: float
@@ -157,7 +170,7 @@ class ManeuverOption(ContractModel):
 
 
 class ReturnBurn(ContractModel):
-    burn_time_utc: AwareDatetime
+    burn_time_utc: UtcTime
     delta_v_ms: float
 
 
@@ -168,7 +181,7 @@ class ManeuverConstraints(ContractModel):
 
 
 class TrajectoryPoint(ContractModel):
-    t: AwareDatetime
+    t: UtcTime
     x_km: float  # ECEF
     y_km: float
     z_km: float
@@ -176,7 +189,7 @@ class TrajectoryPoint(ContractModel):
 
 class ManeuverPlan(ContractModel):
     source: Source
-    generated_at: AwareDatetime
+    generated_at: UtcTime
     notes: str | None = None
     conjunction_id: str
     pc_before: float
@@ -202,12 +215,12 @@ class Scenario(ContractModel):
     title: str
     description: str
     asset_norad_id: int
-    as_of_utc: AwareDatetime
+    as_of_utc: UtcTime
 
 
 class ScenarioList(ContractModel):
     source: Source
-    generated_at: AwareDatetime
+    generated_at: UtcTime
     notes: str | None = None
     scenarios: list[Scenario]
 
