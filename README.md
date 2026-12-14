@@ -6,7 +6,7 @@ OrbitShield protects a chosen satellite: it predicts close approaches days ahead
 
 ## Start here
 
-- **`PROJECT_CONTEXT.md`:** everything about the project: plan, ownership, contracts, workflow, decisions. Upload it to ChatGPT with both logs at the start of each session.
+- **`PROJECT_CONTEXT.md`:** everything about the project: plan, ownership, contracts, workflow, decisions. Upload it to Claude (chat) with both logs at the start of each new chat.
 - **`CLAUDE.md`:** rules Claude Code follows in this repo.
 - **`progress/MANI_LOG.md`, `progress/TEAM_LOG.md`:** what each person has done, current status, and requests for each other.
 - **`contracts/examples/`:** example JSON for every API response.
