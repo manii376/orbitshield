@@ -16,6 +16,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.integrate import quad
 from scipy.special import log_ndtr
+from scipy.stats import beta
 
 from orbitshield import config
 
@@ -86,14 +87,33 @@ def pc2d_foster(r1, v1, cov1, r2, v2, cov2, hbr: float) -> float:
     return foster_pc(plane.miss, plane.cov, hbr)
 
 
-def pc_monte_carlo(r1, v1, cov1, r2, v2, cov2, hbr: float, samples: int = config.MONTE_CARLO_SAMPLES,
-                   seed: int = 0) -> float:
-    """Cross-check: sample the 3D relative position at TCA from the summed covariance; a sample is a hit
-    if its straight-line pass (its distance ⟂ the relative velocity) is within hbr. Hits / samples."""
-    r = np.asarray(r2, float) - np.asarray(r1, float)
-    v = np.asarray(v2, float) - np.asarray(v1, float)
-    y = v / np.linalg.norm(v)
-    cov = np.asarray(cov1, float)[:3, :3] + np.asarray(cov2, float)[:3, :3]
-    pts = np.random.default_rng(seed).multivariate_normal(r, cov, size=samples, method="eigh")
-    perp = pts - np.outer(pts @ y, y)
-    return float(np.count_nonzero(np.einsum("ij,ij->i", perp, perp) <= hbr * hbr) / samples)
+@dataclass
+class MonteCarlo:
+    pc: float  # hits / samples
+    hits: int
+    samples: int
+    ci95: tuple[float, float]  # Clopper-Pearson (exact binomial) 95% interval
+
+
+def mc_samples(pc: float) -> int:
+    """N = clamp(TARGET_HITS / Pc, MIN, MAX): about 100 expected hits, so ~10% statistical error."""
+    n = config.MONTE_CARLO_TARGET_HITS / pc if pc > 0 else np.inf
+    return int(min(max(n, config.MONTE_CARLO_SAMPLES), config.MONTE_CARLO_MAX_SAMPLES))
+
+
+def pc_monte_carlo(miss: np.ndarray, cov2: np.ndarray, hbr: float, samples: int, seed: int = 0,
+                   batch: int = config.MONTE_CARLO_BATCH) -> MonteCarlo:
+    """Cross-check of Foster: draw relative positions in the encounter plane from N(miss, cov2), in
+    batches, and count those inside the hard-body circle. Same straight-line assumption as Foster,
+    but no numerical integration, so it checks the integral and the plane geometry."""
+    vals, vecs = np.linalg.eigh(np.asarray(cov2, float))
+    scale = vecs * np.sqrt(np.maximum(vals, (1e-4 * hbr) ** 2))  # x = miss + scale @ z, z ~ N(0, I)
+    rng, hits, done = np.random.default_rng(seed), 0, 0
+    while done < samples:
+        n = min(batch, samples - done)
+        p = rng.standard_normal((n, 2)) @ scale.T + np.asarray(miss, float)
+        hits += int(np.count_nonzero(np.einsum("ij,ij->i", p, p) <= hbr * hbr))
+        done += n
+    lo = float(beta.ppf(0.025, hits, samples - hits + 1)) if hits else 0.0
+    hi = float(beta.ppf(0.975, hits + 1, samples - hits)) if hits < samples else 1.0
+    return MonteCarlo(hits / samples, hits, samples, (lo, hi))

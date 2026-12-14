@@ -235,8 +235,8 @@ def test_assess_planted_conjunction(planted):
     assert abs(ep.miss_x_km - c.miss_distance_km) < 1e-3 and abs(ep.miss_z_km) < 1e-3  # CARA frame: miss along x
     assert ep.sigma_major_km >= ep.sigma_minor_km > 0 and -90 <= ep.angle_deg < 90 and ep.hbr_km == 0.02
     assert a.risk_level != RiskLevel.UNASSESSED and 0 <= a.risk_score <= 100
-    assert (a.pc_mc is None) == (a.pc < 1e-5)
-    assert a.confidence is None and a.briefing is None
+    assert (a.pc_mc is None) == (a.pc < 1e-6)  # MC runs whenever Pc >= 1e-6 (M-009)
+    assert 0 < a.confidence <= 1 and a.briefing.startswith(f"{a.risk_level.value} risk: PLANTED")
     assert a.id == c.id and a.miss_distance_km == c.miss_distance_km
 
     result = engine.run_pipeline(25544, start, days=1 / 24, catalog=catalog)
