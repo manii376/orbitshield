@@ -15,7 +15,7 @@ One row per prompt, newest at the bottom. Edit only your own section (see README
 | [M-007](mani/M-007_2026-12-14_M2.1-M2.4_screening-live-conjunctions.md) | 2026-12-14 | M2.1–M2.4 | screening-live-conjunctions | done | [#8](https://github.com/manii376/orbitshield/pull/8) |
 | [M-008](mani/M-008_2026-12-14_M3.1-M3.4_uncertainty-pc.md) | 2026-12-14 | fixes, M3.1–M3.4 | uncertainty-pc | done | [#9](https://github.com/manii376/orbitshield/pull/9) |
 | [M-009](mani/M-009_2026-12-14_M4.1-M4.4_risk-maneuver.md) | 2026-12-14 | MC fix, M4.1–M4.4 | risk-maneuver | done | [#10](https://github.com/manii376/orbitshield/pull/10) |
-| [M-010](mani/M-010_2026-12-15_M5.0-M6.1_overnight.md) | 2026-12-15 | M5.0, M5.1, M5.3, M5.4, M5.5, contract v2, M6.1 prep | overnight | in progress | per task |
+| [M-010](mani/M-010_2026-12-15_M5.0-M6.1_overnight.md) | 2026-12-15 | M5.0, M5.1, M5.3, M5.4, M5.5, contract v2, M6.1 prep | overnight | done (contract v2 awaiting teammate) | #11–#15, #17 merged; #16 open |
 
 ## teammate
 

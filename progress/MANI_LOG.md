@@ -10,25 +10,24 @@
 
 *(Overwrite this block at every update.)*
 
-- **Last updated:** 2026-12-15
-- **Phase:** 4 done (risk ranking, briefings, manoeuvre planner, live endpoints); Phase 5 (robustness and performance) next
-- **Working on:** nothing in progress; last prompt M-009 (MC fix + M4.1–M4.4)
-- **Branch:** none (mani/M4-risk-maneuver merged)
-- **Blocked by:** nothing
-- **Contracts v1 signed off:** not yet (B0.2). Pending with it: four contract changes (`load_catalog` default `auto`; default asset Cartosat-3 44804; output times with exactly 3 decimals; signed `delta_v_ms`). See Notes for teammate.
+- **Last updated:** 2026-12-15 (after the M-010 overnight run)
+- **Phase:** 5 done (robustness, performance, Iridium replay, synthetic threats); Phase 6 prep done (offline snapshot, README run section)
+- **Working on:** nothing in progress; last prompt M-010. Report: `notebooks/mani/overnight_report_2026-12-15.md`
+- **Branch:** none open except `shared/contract-v2` (PR #16, open on purpose until teammate signs off)
+- **Blocked by:** teammate's B0.2 sign-off for contract v2
+- **Contracts:** v2 proposed in PR #16. It covers all the earlier pending changes (signed Δv, `auto` source, 3-decimal times, Cartosat-3 default) plus `miss_z_km` 0, error codes, `as_of`, `make_synthetic_threat`, and the Section 14 rows.
 - **Next 3 tasks:**
-  1. **M5.1 Robustness.**
-     - What: make the `degradation` parameters real (TLE age inflation, dropped objects, noise) and handle bad input: stale or missing TLEs, SGP4 errors, decayed objects, empty screens, a planner with no burn time before TCA (already a 422).
-     - Fill `confidence` for missing data. Add tests per failure path.
-     - Depends on: M4 (done); teammate's A4.2 scenarios for realistic degraded inputs.
-  2. **M5.3 Performance and caching.**
-     - What: cut the ~75 s Cartosat-3 screen (profile the prefilter and chunked SGP4; cache candidate propagations across requests for the same catalog version) and keep the manoeuvre plan under 10 s (now 11–13 s, so the endpoint answers 503 once). The re-screen already skips Brent on far brackets.
-     - Pre-plan the top events in the background after each screen, so the first manoeuvre request is a cache hit.
-     - Depends on: nothing.
-  3. **M6.1 Freeze.**
-     - What: freeze the engine and API for the demo: final contract sign-off (B0.2 with the four pending changes and a `[shared]` PROJECT_CONTEXT.md update, including Section 14 rows for the MC defaults), a frozen catalog snapshot for offline demos, and a README run section.
-     - Depends on: teammate's sign-off; M5.1 and M5.3.
-- **Also open (both):** B0.1 Space-Track registration for teammate, if not done; B0.2 contracts v1 sign-off (with the four pending changes).
+  1. **B0.2 Contract v2 sign-off and merge (PR #16).**
+     - What: teammate reviews and signs off in his log; fix anything he asks; merge. Then add `OFFLINE` to `.env.example` in a small `[shared]` change.
+     - Depends on: teammate.
+  2. **M6.2 Covariance realism for old TLE sources.**
+     - What: the Iridium replay showed the 2026-calibrated covariance is overconfident for 2009 TLEs (0.17 × 0.08 km ellipse vs a ≥ 0.6 km real error).
+     - Add a conservative scale factor (or a minimum sigma) for historical/unvalidated sources, and/or a minimum-miss rule in the planner. Re-run the replay and record the result in Section 14.
+     - Depends on: nothing (a Section 14 row needs teammate's agreement).
+  3. **M6.1 Freeze and rehearsal.**
+     - What: take the demo snapshot (`python -m orbitshield.data.snapshot`), rehearse with `OFFLINE=1`, produce the scenario outputs with teammate's A4.2 (Iridium replay, synthetic HIGH/CRITICAL threat), tag the frozen version.
+     - Depends on: 1, and teammate's A4.2.
+- **Also open (both):** B0.1 Space-Track registration for teammate, if not done.
 
 ## Requests for teammate
 
@@ -36,9 +35,22 @@
 
 - [ ] Register at space-track.org today (approval can take a day).
 - [ ] Read PROJECT_CONTEXT.md Sections 4, 7 and 8 and sign off contracts v1 in TEAM_LOG.md.
+- [ ] Review and sign off **contract v2** (PR #16, https://github.com/manii376/orbitshield/pull/16) in TEAM_LOG.md; it replaces the v1 sign-off and the four pending changes.
 
 ## Notes for teammate
 
+- **Overnight run M-010 (2026-12-15): what changed for you.** Full report: `notebooks/mani/overnight_report_2026-12-15.md`.
+  - **Contract v2 is PR #16, open for your sign-off (B0.2).** It covers the four pending changes listed below, plus `miss_z_km` always 0, the full error-code table, `as_of` and `make_synthetic_threat`. MOCK data changes: the example return burn is now negative, `miss_z_km` 0, times with 3 decimals.
+  - **Degradation is now real:** `age_offset_days`, `noise_km` and `drop_fraction` on `/api/conjunctions` change the results (seeded, so the same every run). Each combination is its own background screen (503 the first time). Manoeuvre plans are only available for undegraded screens.
+  - **Faster:** a 7-day Cartosat-3 screen takes ~18 s (was ~61 s). The top 3 events are pre-planned in the background, so the first manoeuvre request usually returns 200 straight away. `SCREEN_WORKERS` in `.env` sets the number of worker processes (default: CPUs − 1, at most 6; use 1 on a weak laptop).
+  - **Confidence re-scaled:** 0.5 when both TLEs are 3 days old at TCA. Today's real events are 0.11–0.95.
+  - **`secondary_conjunctions` in a plan have `pc_mc: null`** (Foster Pc only).
+  - **Catalog fallback:** if Space-Track fails, the backend tries CelesTrak before a stale Space-Track cache. `notes` says which source was used and how old it is.
+  - **Historical replays:** `engine.load_catalog("spacetrack_history", norad_ids=[24946, 22675], as_of=...)` returns the objects as they stood at `as_of`. It is downloaded once and cached for good (Space-Track's gp_history limit is 1 download per lifetime). `engine.run_pipeline(asset_id, as_of=..., catalog=...)` runs the screen.
+    - For A4.2/A2.2 you can use this instead of your own fetcher (your choice). The Iridium results are in `notebooks/mani/iridium_replay.md`: HIGH at T−3 d and T−1 d, MEDIUM at T−2 d and T−12 h.
+  - **Synthetic threats for the demo:** `engine.make_synthetic_threat(44804, tca, miss_km=0.2, relative_speed_kms=14.0)` returns a "SYNTHETIC DEBRIS (DEMO)" object (NORAD 90000+). Add it to a catalog copy and run the pipeline; see `notebooks/mani/synthetic_demo.md`.
+    - TCA more than 24 h away gives HIGH; less than 24 h gives CRITICAL.
+  - **Offline mode:** `python -m orbitshield.data.snapshot` once (online), then `OFFLINE=1` in `.env`; see the README "Run it" section. Never commit or share `data/snapshot/`: Space-Track data must not be redistributed, so take your own snapshot.
 - The starter kit (PROJECT_CONTEXT.md, CLAUDE.md, both logs, contracts/examples) is ready. I will create the repo (M0.1) and add you as a collaborator.
 - Build the frontend against `contracts/examples/*.json` in MOCK mode; you don't need to wait for my API.
 - Until each module is real, my endpoints will return those same example files (M0.3), so switching to LIVE mode early is safe.
