@@ -1,7 +1,7 @@
 # OrbitShield: Project Context
 
 **AICUXORA 2027 · Space Technology track · Problem Statement 1**
-**Team:** Mani and Arjun · **File version:** 1.1 · **Last updated:** 2026-12-14
+**Team:** Mani and Arjun · **File version:** 1.2 · **Last updated:** 2026-12-14
 
 > This is the single source of truth for the project. Upload it, together with `progress/MANI_LOG.md` and `progress/ARJUN_LOG.md`, at the start of every new Claude (chat) conversation. Claude Code reads `CLAUDE.md`, which points here.
 >
@@ -264,6 +264,11 @@ orbitshield/                          (repo root)
 ├── requirements.txt                  shared, one section per person
 ├── .gitignore, .env.example          shared
 ├── contracts/examples/*.json         shared (Section 8)
+├── prompts/                          every Claude Code prompt with its result (Section 12.5)
+│   ├── README.md                     shared: ID scheme and file naming
+│   ├── INDEX.md                      one row per prompt; Mani section / Arjun section
+│   ├── mani/                         Mani only (M-###)
+│   └── arjun/                        Arjun only (A-###)
 ├── progress/
 │   ├── MANI_LOG.md                   Mani only
 │   └── ARJUN_LOG.md                  Arjun only
@@ -300,6 +305,7 @@ orbitshield/                          (repo root)
 3. Mani's API reads `scenarios/output/` read-only; it never writes there.
 4. **Shared files** change only by a pull request titled `[shared] ...` that the other person approves. `requirements.txt` has a `# --- Mani ---` and a `# --- Arjun ---` section; each person adds packages only in their own section.
 5. Each person edits only their own log.
+6. Each person saves prompts only in their own `prompts/` folder and edits only their own section of `prompts/INDEX.md`; `prompts/README.md` is shared.
 
 ---
 
@@ -655,7 +661,9 @@ Task IDs: `M` = Mani, `A` = Arjun, `B` = both. Day numbers assume a 10-day build
 - **When to write:** at the end of every task (Claude Code does this; you check it) and at the end of every day.
 - **Start of day:** read the other person's log first, then the 10-minute sync: what I finished, what I'm doing today, what blocks me, any contract changes.
 - **Urgent or blocking:** message directly *and* write it in your log so the record stays complete.
-- **Refer to work by task ID** (e.g. "M2.2 done, A2.1 can switch to live").
+- **Refer to work by task ID** (e.g. "M2.2 done, A2.1 can switch to live") and, for a Claude Code run, by prompt ID (e.g. "M-005").
+- **Next 3 tasks:** each log's Current status lists the person's next 3 tasks, each with a one-line description of what it involves and anything it depends on.
+- **Prompt history:** every Claude Code prompt is saved in `prompts/` with its result and listed in `prompts/INDEX.md` (Section 12.5); log entries mention their prompt ID.
 - **Decisions** go in Section 14 through a `[shared]` PR, with a line in your log.
 
 ---
@@ -668,7 +676,7 @@ Task IDs: `M` = Mani, `A` = Arjun, `B` = both. Day numbers assume a 10-day build
 2. Claude (chat) writes a Claude Code prompt using the template in 12.3.
 3. On your own branch, paste the prompt into Claude Code in the repo.
 4. Claude Code writes the code and tests and runs them. Read what it wrote and ask it to explain anything unclear; this is your preparation for judge questions.
-5. Claude Code appends an entry to your log. Check it.
+5. Claude Code saves the prompt in `prompts/<name>/`, appends an entry to your log (with the prompt ID and your next 3 tasks), fills in the prompt's Result and updates its `prompts/INDEX.md` row. Check them.
 6. Commit, open the PR, merge when tests pass (Section 9).
 
 ### 12.2 Claude (chat) session opener
@@ -677,13 +685,16 @@ Task IDs: `M` = Mani, `A` = Arjun, `B` = both. Day numbers assume a 10-day build
 I'm <Mani|Arjun>. I've uploaded PROJECT_CONTEXT.md and both progress logs.
 Read Section 0 first. Today I'm working on task <ID> (<short name>).
 Check both logs for anything that affects this task, then write me a
-Claude Code prompt using the template in Section 12.3.
+Claude Code prompt using the template in Section 12.3. My next prompt ID is <M-###|A-###>
+(see prompts/INDEX.md).
 ```
 
 ### 12.3 Claude Code prompt template
 
 ```
-I am <Mani|Arjun>. Task <ID>: <short name>. Branch: <name>/<ID>-<short-name>.
+Prompt <ID> · <name>
+
+I am <Mani|Arjun>. Task <task ID>: <short name>. Branch: <name>/<task ID>-<short-name>.
 
 Goal: <one or two sentences>
 
@@ -705,7 +716,8 @@ Done when:
 
 When finished: run the tests, summarise what you changed and why, list any
 assumptions or placeholders, and append an entry to progress/<NAME>_LOG.md
-using the entry template in that file.
+using the entry template in that file (mention the prompt ID; list my next 3 tasks in
+Current status). Save this prompt in prompts/ and fill in its Result and INDEX.md row.
 ```
 
 ### 12.4 Good habits
@@ -714,6 +726,12 @@ using the entry template in that file.
 - Never paste passwords, tokens or `.env` contents into Claude (chat) or Claude Code prompts.
 - If Claude Code wants to touch the other person's area, stop and write a request in your log instead.
 - Check AICUXORA's rules on AI-generated code (Section 17) and be ready to explain every part yourselves.
+
+### 12.5 Prompt IDs and history
+
+- Every Claude Code prompt has an ID: `M-###` for Mani, `A-###` for Arjun, numbered in order per person, plus a short name. Its first line is `Prompt <ID> · <name>`.
+- Claude Code saves the exact prompt as `prompts/<mani|arjun>/<ID>_<YYYY-MM-DD>_<task-ID>_<short-name>.md`, adds a row to that person's section of `prompts/INDEX.md` (ID, date, task ID, name, status, PR link), and fills in the file's **Result** when the task is done. Without an ID, it takes the next number and says so.
+- Claude Code works autonomously (CLAUDE.md Section 7): one verification at the end; it stops only for passwords/logins, deleting files or data, the other person's area, shared-contract changes, or a failure it can't fix.
 
 ---
 
@@ -750,6 +768,7 @@ using the entry template in that file.
 | 2026-12-14 | Claude (chat) for planning and prompts; Claude Code for building | Team's chosen workflow |
 | 2026-12-14 | Claude chat replaces ChatGPT as planning/prompting assistant; Claude Code still builds | One tool family for planning and building; agreed by Mani and Arjun |
 | 2026-12-14 | Each person edits only their own log; this file changes through `[shared]` PRs | No merge conflicts on shared context |
+| 2026-12-14 | Every Claude Code prompt has an ID (M-###/A-###), is saved in prompts/ with its result and listed in prompts/INDEX.md | Traceable history of what was asked and what came out; agreed by Mani and Arjun |
 
 ---
 
