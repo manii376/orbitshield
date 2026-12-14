@@ -12,10 +12,10 @@
 
 - **Last updated:** 2026-12-14
 - **Phase:** 0 (setup and contracts)
-- **Working on:** M1.1 data ingestion done (`engine.load_catalog` works for CelesTrak and TLE files); `/api/catalog` still serves the mock until M1.3
-- **Branch:** mani/M1.1-data-ingestion (merged)
+- **Working on:** M1.1b Space-Track catalog done; M1.2 propagation next, then M1.3
+- **Branch:** mani/M1.1b-spacetrack-catalog (merged)
 - **Blocked by:** nothing
-- **Next up:** M1.2 vectorised SGP4 propagation + TEME → ECEF · M1.3 live `/api/catalog` · B0.1 register at space-track.org · B0.2 sign off contracts v1
+- **Next up:** M1.2 propagation · M1.3 live `/api/catalog` · B0.2 sign off contracts v1 (incl. the `load_catalog` default proposal below)
 - **Contracts v1 signed off:** not yet (do this in B0.2)
 
 ## Requests for teammate
@@ -34,6 +34,53 @@
 ---
 
 ## Log entries (newest first)
+
+### 2026-12-14 · Phase 1 · M1.1b Full catalog from Space-Track (prompt M-005)
+
+**Task:** Add Space-Track as a catalog source to cover inactive spacecraft, rocket bodies and all debris, following Space-Track's API policy.
+**What was done:**
+- **Space-Track API policy** (space-track.org/documentation, read 2026-12-14):
+  - fewer than 30 requests per minute and 300 per hour;
+  - GP data (TLEs) at most once per hour, using `/decay_date/null-val/epoch/>now-10/` for propagable on-orbit objects;
+  - one bulk query, never one query per satellite; one account per person.
+  - We refresh at most every 2 h (`DATA_REFRESH_HOURS`), which is stricter than the policy.
+- `data/spacetrack.py`:
+  - One refresh is login (POST, credentials only in the body) → GP query → logout.
+  - The query is the recommended one, as JSON, with `predicates` limiting it to NORAD ID, name, `OBJECT_TYPE` and the TLE lines (about 8 MB).
+  - Sending the query inside the login POST returned HTTP 400, so it is a separate GET.
+  - `OBJECT_TYPE` mapping: PAYLOAD → PAYLOAD, ROCKET BODY → ROCKET_BODY, DEBRIS → DEBRIS, anything else (e.g. TBA) → UNKNOWN.
+  - TLEs older than `STALE_TLE_DAYS` (30, new in config) are kept, counted in `notes` and logged.
+- `data/cache.py`: the shared download-with-cache logic, moved out of `celestrak.py` (behaviour unchanged).
+- `engine.load_catalog`:
+  - New default `source="auto"`: Space-Track if credentials are in `.env`; otherwise, or if Space-Track has neither data nor cache, the CelesTrak groups, with a warning.
+  - `"spacetrack"`, `"celestrak"` and `"file"` can still be chosen explicitly.
+  - De-duplication keeps the newest epoch.
+
+**Outputs:** real Space-Track catalog (2026-12-14 17:09Z): 32,655 objects.
+- Per type: PAYLOAD 19,800 · DEBRIS 10,134 · ROCKET_BODY 2,221 · UNKNOWN 500.
+- Malformed 0 · stale 0. The `epoch > now-10` filter already drops older elements, so the 30-day stale count only matters for file or old cached data.
+- TLE age: median 0.61 d, max 9.9 d.
+- Alpha-5 numbers (> 99999): 1,640.
+- ISS 25544 is present, PAYLOAD, `is_asset: true`, 0.49 d old; it is the only asset.
+- Compared with CelesTrak (18,451 objects, 1 rocket body), this covers dead satellites and rocket bodies.
+
+**Files changed:**
+- `backend/orbitshield/data/spacetrack.py` (new), `backend/orbitshield/data/cache.py` (new), `backend/orbitshield/data/celestrak.py`
+- `backend/orbitshield/config.py`, `backend/orbitshield/engine.py`
+- `backend/tests/test_spacetrack.py` (new), `backend/tests/test_data.py`
+- `progress/MANI_LOG.md`
+
+**Tests / results:** `pytest backend/tests`: 63 passed (11 new). Mocked HTTP and fake credentials only. The new tests cover parsing, type mapping, de-duplication, the malformed and stale counts, cache reuse and 2 h expiry, fallback to the cache, the password never appearing in errors or notes, the login/query/logout sequence (logout also after a failed login), and engine source selection.
+**Decisions:** Space-Track is the default live source when credentials exist.
+**Placeholders / assumptions:** some epochs are up to 4.5 d in the future (negative `tle_age_days`, as with CelesTrak); M3.1 must clamp them to 0.
+**Issues:** none.
+**Contract change proposal (Section 8.4), for teammate to agree:**
+- **Change:** `load_catalog(source: str = "celestrak", ...)` becomes `load_catalog(source: str = "auto", ...)`, with new values `"auto"` and `"spacetrack"`.
+- **Why:** Space-Track gives the full on-orbit catalog, which the brief needs for inactive spacecraft.
+- **Who is affected:** nobody's code yet. teammate's scenario scripts call `source="file"`, which is unchanged. Section 8.4 is updated in a later `[shared]` PR once teammate agrees.
+**Next:** M1.2.
+
+---
 
 ### 2026-12-14 · Phase 1 · M1.1 Data ingestion
 

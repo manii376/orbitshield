@@ -1,0 +1,110 @@
+"""Full current catalog from Space-Track.org (PROJECT_CONTEXT.md Section 5.3, Data).
+
+Space-Track API policy (space-track.org/documentation, checked 2026-12-14):
+- fewer than 30 requests per minute and 300 per hour; one account per person;
+- GP class (current TLEs) at most once per hour; add /decay_date/null-val/epoch/>now-10/
+  to get only propagable elements of on-orbit objects;
+- never one query per satellite: one bulk query.
+We refresh at most every config.DATA_REFRESH_HOURS (2 h), stricter than the 1 h limit,
+and each refresh is three requests: login, the query, logout.
+
+Credentials come from .env (SPACETRACK_USER, SPACETRACK_PASSWORD). They are sent only in the
+POST body to the login URL and are never logged.
+"""
+
+import json
+import logging
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+
+import requests
+
+from orbitshield import config
+from orbitshield.data.cache import Fetcher, cached_get
+from orbitshield.data.tle import TleRecord, build_catalog, parse_record
+from orbitshield.models import Catalog, ObjectType, Source
+
+log = logging.getLogger(__name__)
+
+BASE = "https://www.space-track.org"
+LOGIN_URL = f"{BASE}/ajaxauth/login"
+LOGOUT_URL = f"{BASE}/ajaxauth/logout"
+GP_QUERY = (f"{BASE}/basicspacedata/query/class/gp/decay_date/null-val/epoch/%3Enow-10"
+            "/orderby/norad_cat_id/predicates/NORAD_CAT_ID,OBJECT_NAME,OBJECT_TYPE,TLE_LINE1,TLE_LINE2"
+            "/format/json")
+
+# Space-Track OBJECT_TYPE values -> our enum; anything else (e.g. "TBA") is UNKNOWN.
+OBJECT_TYPES = {
+    "PAYLOAD": ObjectType.PAYLOAD,
+    "ROCKET BODY": ObjectType.ROCKET_BODY,
+    "DEBRIS": ObjectType.DEBRIS,
+}
+
+
+def has_credentials() -> bool:
+    return bool(os.getenv("SPACETRACK_USER") and os.getenv("SPACETRACK_PASSWORD"))
+
+
+def download_gp(url: str, session: requests.Session | None = None) -> str:
+    """Log in, run the query, log out (3 requests). Returns the JSON text.
+
+    Sending the query inside the login POST returned HTTP 400 (tested 2026-12-14), so the
+    query is a separate GET on the logged-in session.
+    """
+    session = session or requests.Session()
+    form = {"identity": os.environ["SPACETRACK_USER"], "password": os.environ["SPACETRACK_PASSWORD"]}
+    headers = {"User-Agent": "OrbitShield/0.1"}
+    try:
+        login = session.post(LOGIN_URL, data=form, timeout=60, headers=headers)
+        login.raise_for_status()
+        if '"Login":"Failed"' in login.text.replace(" ", ""):
+            raise PermissionError("Space-Track login failed: check SPACETRACK_USER / SPACETRACK_PASSWORD in .env")
+        resp = session.get(url, timeout=300, headers=headers)
+        resp.raise_for_status()
+        return resp.text
+    finally:
+        try:
+            session.get(LOGOUT_URL, timeout=30)
+        except requests.RequestException:
+            pass
+
+
+def looks_like_gp_json(text: str) -> bool:
+    return text.lstrip().startswith("[") and "TLE_LINE1" in text
+
+
+def parse_gp_json(text: str) -> tuple[list[TleRecord], dict[int, ObjectType], int]:
+    """Rows -> (records, object types by NORAD ID, malformed count)."""
+    records, types, malformed = [], {}, 0
+    for row in json.loads(text):
+        try:
+            rec = parse_record((row.get("OBJECT_NAME") or "").strip() or None,
+                               (row.get("TLE_LINE1") or "").rstrip(), (row.get("TLE_LINE2") or "").rstrip())
+        except ValueError:
+            malformed += 1
+            continue
+        types[rec.norad_id] = OBJECT_TYPES.get((row.get("OBJECT_TYPE") or "").upper(), ObjectType.UNKNOWN)
+        records.append(rec)
+    return records, types, malformed
+
+
+def load_catalog(as_of: datetime | None = None, now: datetime | None = None,
+                 fetch: Fetcher = download_gp, cache_dir: Path | None = None) -> Catalog:
+    """Live catalog of all on-orbit objects (latest TLE each). TLE ages are relative to as_of (default now)."""
+    now = now or datetime.now(timezone.utc).replace(microsecond=0)
+    path = (cache_dir or config.DATA_CACHE_DIR) / "spacetrack" / "gp.json"
+    warnings: list[str] = []
+    text = cached_get(GP_QUERY, path, now, fetch, looks_like_gp_json, warnings)
+    if text is None:
+        raise RuntimeError("No Space-Track data: download failed and there is no cache. " + "; ".join(warnings))
+    records, types, malformed = parse_gp_json(text)
+    catalog = build_catalog(records, Source.LIVE, as_of or now, satcat=types, as_of=as_of)
+    stale = sum(1 for o in catalog.objects if o.tle_age_days > config.STALE_TLE_DAYS)
+    if stale:
+        log.warning("%d Space-Track objects have TLEs older than %g days", stale, config.STALE_TLE_DAYS)
+    notes = (f"Space-Track GP catalog: {len(records)} TLEs, {malformed} malformed skipped, "
+             f"{stale} stale (older than {config.STALE_TLE_DAYS:g} days).")
+    if warnings:
+        notes += " Warnings: " + "; ".join(warnings)
+    return catalog.model_copy(update={"notes": notes})
