@@ -1,14 +1,17 @@
 """FastAPI app: the REST endpoints of PROJECT_CONTEXT.md Section 8.2.
 
-Live: /api/catalog (M1.3), /api/conjunctions (M2.4, assessed with Pc since M3.3). Still mock, serving contracts/examples/
-(source "mock") until M4.4: maneuver and scenarios. Every live endpoint keeps ?mock=true.
+Live: /api/catalog (M1.3), /api/conjunctions (M2.4, assessed with Pc since M3.3), the manoeuvre plan (M4.4).
+Scenarios are read from scenarios/output/ (Arjun's A4.2), falling back to contracts/examples/ (source "mock")
+while that folder has none. Every live endpoint keeps ?mock=true.
 """
 
 import logging
+import re
 import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from functools import cache
 
 from fastapi import FastAPI, Query, Request
@@ -29,6 +32,7 @@ from orbitshield.models import (
     ScenarioList,
 )
 
+from orbitshield.maneuver.planner import NoFeasibleManeuver
 from orbitshield.risk.assess import assess_all
 from orbitshield.screening import screen
 
@@ -150,9 +154,15 @@ class ScreeningFailed(Exception):
     pass
 
 
+# Conjunction id -> (conjunction, catalog it was screened with), from every finished screen (latest wins).
+conjunction_index: dict = {}
+
+
 def run_screen(catalog: Catalog, asset_id: int, days: float, report_km: float) -> ConjunctionList:
     """One full screen plus Pc assessment; the window starts when the catalog was loaded."""
-    return assess_all(screen.conjunction_list(catalog, asset_id, catalog.generated_at, days, report_km)[0], catalog)
+    result = assess_all(screen.conjunction_list(catalog, asset_id, catalog.generated_at, days, report_km)[0], catalog)
+    conjunction_index.update({c.id: (c, catalog) for c in result.conjunctions})
+    return result
 
 
 class _Screens:
@@ -237,26 +247,113 @@ def conjunctions(
         age_offset_days=age_offset_days, noise_km=noise_km, drop_fraction=drop_fraction)})
 
 
-@app.get("/api/conjunctions/{conjunction_id}/maneuver", response_model=ManeuverPlan, responses=NOT_FOUND)
-def maneuver(conjunction_id: str, pc_target: float = Query(config.PC_MANEUVER_TARGET, gt=0, lt=1)):
-    plan = mock_maneuver()
-    # shortcut: the mock has one plan, so only its conjunction is "known"; real lookup in M4.4.
-    if conjunction_id != plan.conjunction_id:
-        return error(404, "CONJUNCTION_NOT_FOUND", f"No conjunction with id {conjunction_id}")
+class PlanningFailed(Exception):
+    pass
+
+
+PLAN_WAIT_S = 8.0  # answer directly if a plan finishes this fast; otherwise 503 and keep computing
+
+
+def run_plan(conjunction, catalog: Catalog, pc_target: float) -> ManeuverPlan:
+    return engine.plan_maneuver(conjunction, catalog, pc_target)
+
+
+class _Plans:
+    """Manoeuvre plans, computed one at a time in a background worker and cached by (id, pc_target)."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="plan")
+        self.jobs: dict[tuple, Future] = {}
+
+    def get(self, conjunction, catalog: Catalog, pc_target: float) -> ManeuverPlan | None:
+        """The plan, or None while it is still being computed. Raises NoFeasibleManeuver (cached, it is
+        deterministic) or PlanningFailed (not cached: the next request retries)."""
+        key = (conjunction.id, pc_target)
+        with self.lock:
+            job = self.jobs.get(key)
+            if job is None:
+                job = self.jobs[key] = self.pool.submit(run_plan, conjunction, catalog, pc_target)
+        try:
+            return job.result(timeout=PLAN_WAIT_S)
+        except TimeoutError:
+            return None
+        except NoFeasibleManeuver:
+            raise
+        except Exception as exc:
+            with self.lock:
+                self.jobs.pop(key, None)
+            raise PlanningFailed(str(exc)) from exc
+
+
+plans = _Plans()
+
+
+@app.get("/api/conjunctions/{conjunction_id}/maneuver", response_model=ManeuverPlan,
+         responses={**NOT_FOUND, 422: {"model": ErrorBody}, 500: {"model": ErrorBody}, 503: {"model": ErrorBody}})
+def maneuver(conjunction_id: str, pc_target: float = Query(config.PC_MANEUVER_TARGET, gt=0, lt=1),
+             mock: bool = False):
+    if mock:
+        plan = mock_maneuver()
+        if conjunction_id != plan.conjunction_id:
+            return error(404, "CONJUNCTION_NOT_FOUND", f"No conjunction with id {conjunction_id}")
+        return plan
+    found = conjunction_index.get(conjunction_id)
+    if found is None:
+        return error(404, "CONJUNCTION_NOT_FOUND", f"No conjunction with id {conjunction_id} in the current screens")
+    conjunction, catalog = found
+    if conjunction.pc is not None and conjunction.pc <= pc_target:
+        return error(422, "NO_MANEUVER_NEEDED",
+                     f"Pc {conjunction.pc:.2e} is already at or below the target {pc_target:g}")
+    try:
+        plan = plans.get(conjunction, catalog, pc_target)
+    except NoFeasibleManeuver as exc:
+        return error(422, "NO_FEASIBLE_MANEUVER", str(exc))
+    except PlanningFailed as exc:
+        return error(500, "PLANNING_FAILED", str(exc))
+    if plan is None:
+        return error(503, "PLANNING_IN_PROGRESS", f"Planning a manoeuvre for {conjunction_id}; retry shortly.",
+                     headers={"Retry-After": "10"})
     return plan
+
+
+SCENARIOS_DIR = config.REPO_ROOT / "scenarios" / "output"
+_SCENARIO_NAME = re.compile(r"^[A-Za-z0-9_-]+$")  # file names only: no paths from the URL
+
+
+def _scenario_files() -> list:
+    return sorted(SCENARIOS_DIR.glob("*.json")) if SCENARIOS_DIR.is_dir() else []
 
 
 @app.get("/api/scenarios", response_model=ScenarioList)
 def scenarios():
-    return mock_scenarios()
+    """Scenarios from scenarios/output/*.json (each a {scenario, conjunctions, maneuvers} file); the contract
+    example while there are none."""
+    found = []
+    for path in _scenario_files():
+        try:
+            found.append(ScenarioDetail.model_validate_json(path.read_text(encoding="utf-8")).scenario)
+        except (OSError, ValueError) as exc:
+            log.warning("skipping invalid scenario file %s: %s", path.name, exc)
+    if not found:
+        return mock_scenarios()
+    return ScenarioList(source="scenario", generated_at=datetime.now(timezone.utc).replace(microsecond=0),
+                        notes=f"Read from scenarios/output/ ({len(found)} scenarios).", scenarios=found)
 
 
-@app.get("/api/scenarios/{name}", response_model=ScenarioDetail, responses=NOT_FOUND)
+@app.get("/api/scenarios/{name}", response_model=ScenarioDetail,
+         responses={**NOT_FOUND, 500: {"model": ErrorBody}})
 def scenario(name: str):
-    match = next((s for s in mock_scenarios().scenarios if s.name == name), None)
-    if match is None:
+    if not _scenario_files():
+        match = next((s for s in mock_scenarios().scenarios if s.name == name), None)
+        if match is None:
+            return error(404, "SCENARIO_NOT_FOUND", f"No scenario named {name}")
+        plan = mock_maneuver()  # the mock scenarios share the example conjunctions and plan
+        return ScenarioDetail(scenario=match, conjunctions=mock_conjunctions(), maneuvers={plan.conjunction_id: plan})
+    path = SCENARIOS_DIR / f"{name}.json"
+    if not _SCENARIO_NAME.match(name) or not path.is_file():
         return error(404, "SCENARIO_NOT_FOUND", f"No scenario named {name}")
-    # shortcut: every mock scenario reuses the example conjunctions and plan; M4.4 reads scenarios/output/<name>.json.
-    plan = mock_maneuver()
-    return ScenarioDetail(scenario=match, conjunctions=mock_conjunctions(),
-                          maneuvers={plan.conjunction_id: plan})
+    try:
+        return ScenarioDetail.model_validate_json(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        return error(500, "SCENARIO_INVALID", f"scenarios/output/{name}.json does not match the contract: {exc}")

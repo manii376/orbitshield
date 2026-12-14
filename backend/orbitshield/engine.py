@@ -10,6 +10,7 @@ from datetime import datetime
 from orbitshield import config
 from orbitshield.data import celestrak, spacetrack, tle
 from orbitshield.models import Catalog, Conjunction, ConjunctionList, ManeuverPlan
+from orbitshield.maneuver import planner
 from orbitshield.risk import assess as risk
 from orbitshield.screening import screen
 
@@ -65,8 +66,14 @@ def assess(conjunction: Conjunction, catalog: Catalog) -> Conjunction:
 
 def plan_maneuver(conjunction: Conjunction, catalog: Catalog,
                   pc_target: float = 1e-6) -> ManeuverPlan:
-    """Find the smallest burn that brings Pc to pc_target or below, re-screened for new conjunctions."""
-    raise NotImplementedError("Phase 4")
+    """Find the smallest burn that brings Pc to pc_target or below, re-screened for new conjunctions.
+
+    Uses the near-asset samples of the latest screen of this asset (screen_asset / run_pipeline with
+    the same catalog and window start); screens again if there are none (~1 min).
+    Raises planner.NoManeuverNeeded (a ValueError) if Pc is already <= pc_target, and
+    planner.NoFeasibleManeuver (a ValueError) if no burn in the search space passes the checks.
+    """
+    return planner.plan(conjunction, catalog, pc_target)
 
 
 def run_pipeline(asset_id: int, start: datetime, days: float = 7.0,
