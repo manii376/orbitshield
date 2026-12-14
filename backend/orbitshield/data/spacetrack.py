@@ -15,7 +15,7 @@ POST body to the login URL and are never logged.
 import json
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
@@ -114,4 +114,71 @@ def load_catalog(as_of: datetime | None = None, now: datetime | None = None,
              f"{stale} stale (older than {config.STALE_TLE_DAYS:g} days).")
     if warnings:
         notes += " Warnings: " + "; ".join(warnings)
+    return catalog.model_copy(update={"notes": notes})
+
+
+# --- M5.4 historical element sets (gp_history) ---
+
+HISTORY_LOOKBACK_DAYS: float = 10.0  # element sets older than this before as_of are not needed (latest one wins)
+HISTORY_QUERY = (f"{BASE}/basicspacedata/query/class/gp_history/NORAD_CAT_ID/{{ids}}/EPOCH/{{start}}--{{end}}"
+                 "/orderby/NORAD_CAT_ID,EPOCH"
+                 "/predicates/NORAD_CAT_ID,OBJECT_NAME,OBJECT_TYPE,EPOCH,CREATION_DATE,TLE_LINE1,TLE_LINE2/format/json")
+
+
+def history_path(norad_ids: list[int], cache_dir: Path | None = None) -> Path:
+    return (cache_dir or config.DATA_CACHE_DIR) / "spacetrack" / f"gp_history_ids_{'-'.join(map(str, sorted(norad_ids)))}.json"
+
+
+def load_history(norad_ids: list[int], as_of: datetime, fetch: Fetcher = download_gp,
+                 cache_dir: Path | None = None) -> Catalog:
+    """Catalog of the given objects as it stood at as_of: each object's latest element set with epoch <= as_of,
+    TLE ages relative to as_of (historical replays).
+
+    Space-Track's gp_history policy is "1 / lifetime": download an object's history once and keep it. The
+    file for this set of IDs covers an epoch range [start, end]; a request needs [as_of - 10 d, as_of].
+    Only the uncovered part (before start or after end) is queried, and merged into the file, so no
+    element set is downloaded twice. Each query is 3 requests (login, query, logout).
+    """
+    if not norad_ids:
+        raise ValueError("spacetrack_history needs norad_ids")
+    ids = sorted(set(int(i) for i in norad_ids))
+    as_of = as_of.astimezone(timezone.utc)
+    path = history_path(ids, cache_dir)
+    data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+    need_start = (as_of - timedelta(days=HISTORY_LOOKBACK_DAYS)).date()
+    need_end = (as_of + timedelta(days=1)).date()  # whole days; epochs after as_of are filtered below
+    gaps = []
+    if data is None:
+        gaps.append((need_start, need_end))
+    else:
+        start, end = date.fromisoformat(data["start"]), date.fromisoformat(data["end"])
+        if need_start < start:
+            gaps.append((need_start, start))
+        if need_end > end:
+            gaps.append((end, need_end))
+    for g0, g1 in gaps:
+        url = HISTORY_QUERY.format(ids=",".join(map(str, ids)), start=g0, end=g1)
+        text = fetch(url)
+        if not (text.lstrip().startswith("[") and ("TLE_LINE1" in text or text.strip() == "[]")):
+            raise RuntimeError(f"unexpected gp_history response: {text[:80]!r}")
+        rows = json.loads(text)
+        log.info("gp_history %s %s--%s: %d element sets (cached for good)", ids, g0, g1, len(rows))
+        if data is None:
+            data = {"ids": ids, "start": str(g0), "end": str(g1), "rows": rows}
+        else:
+            seen = {r.get("TLE_LINE1") for r in data["rows"]}  # line 1 holds the ID and the epoch
+            data["rows"] += [r for r in rows if r.get("TLE_LINE1") not in seen]
+            data["start"], data["end"] = str(min(g0, date.fromisoformat(data["start"]))), str(max(g1, date.fromisoformat(data["end"])))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data), encoding="utf-8")
+    records, types, malformed = parse_gp_json(json.dumps(data["rows"]))
+    records = [r for r in records if r.norad_id in ids]  # defensive: only the objects asked for
+    catalog = build_catalog(records, Source.SCENARIO, as_of, satcat=types, as_of=as_of)
+    missing = sorted(set(ids) - {o.norad_id for o in catalog.objects})
+    notes = (f"Space-Track gp_history for NORAD {', '.join(map(str, ids))} as of {as_of:%Y-%m-%d %H:%M:%S}Z: "
+             f"latest element set per object with epoch <= as_of ({len(records)} sets cached, {malformed} malformed).")
+    if missing:
+        notes += f" No element set at or before as_of for: {', '.join(map(str, missing))}."
+    if gaps:
+        notes += f" Downloaded {len(gaps)} new epoch range(s) this call."
     return catalog.model_copy(update={"notes": notes})
