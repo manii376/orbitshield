@@ -11,7 +11,7 @@ One row per prompt, newest at the bottom. Edit only your own section (see README
 | [M-003](mani/M-003_2026-12-14_M0.2-M0.3_backend-skeleton.md) | 2026-12-14 | M0.2, M0.3 | backend-skeleton | done | [#2](https://github.com/manii376/orbitshield/pull/2) |
 | [M-004](mani/M-004_2026-12-14_M1.1_data-ingestion.md) | 2026-12-14 | M1.1 | data-ingestion | done | [#3](https://github.com/manii376/orbitshield/pull/3) |
 | [M-005](mani/M-005_2026-12-14_M1.1b-M1.2-M1.3_catalog-propagation-api.md) | 2026-12-14 | M1.1b, M1.2, M1.3 | catalog-propagation-api | done | [#4](https://github.com/manii376/orbitshield/pull/4), [#5](https://github.com/manii376/orbitshield/pull/5), [#6](https://github.com/manii376/orbitshield/pull/6) |
-| [M-006](mani/M-006_2026-12-14_shared_prompt-history.md) | 2026-12-14 | shared | prompt-history | in progress | (pending) |
+| [M-006](mani/M-006_2026-12-14_shared_prompt-history.md) | 2026-12-14 | shared | prompt-history | done | [#7](https://github.com/manii376/orbitshield/pull/7) |
 
 ## Arjun
 
