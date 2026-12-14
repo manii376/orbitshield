@@ -1,0 +1,75 @@
+{
+  "source": "mock",
+  "generated_at": "2026-12-14T12:00:00Z",
+  "notes": "Mock for shape only. Object names marked (MOCK) are invented. Encounter-plane numbers are consistent with the Pc values.",
+  "asset": { "norad_id": 25544, "name": "ISS (ZARYA)" },
+  "window": { "start_utc": "2026-12-14T12:00:00Z", "days": 7.0 },
+  "degradation": { "age_offset_days": 0.0, "noise_km": 0.0, "drop_fraction": 0.0 },
+  "conjunctions": [
+    {
+      "id": "25544-90001-20261216T043512Z",
+      "primary": { "norad_id": 25544, "name": "ISS (ZARYA)", "object_type": "PAYLOAD", "tle_age_days": 0.4 },
+      "secondary": { "norad_id": 90001, "name": "COSMOS 2251 DEB (MOCK)", "object_type": "DEBRIS", "tle_age_days": 2.1 },
+      "tca_utc": "2026-12-16T04:35:12Z",
+      "hours_to_tca": 40.6,
+      "miss_distance_km": 0.42,
+      "relative_speed_kms": 11.3,
+      "pc": 2.4e-4,
+      "pc_method": "foster2d",
+      "pc_mc": 2.3e-4,
+      "risk_score": 74,
+      "risk_level": "HIGH",
+      "confidence": 0.71,
+      "encounter_plane": {
+        "miss_x_km": 0.38,
+        "miss_z_km": 0.18,
+        "sigma_major_km": 1.2,
+        "sigma_minor_km": 0.068,
+        "angle_deg": 5.0,
+        "hbr_km": 0.02
+      },
+      "briefing": "HIGH risk: COSMOS 2251 DEB (MOCK) passes 0.42 km from ISS (ZARYA) at 04:35 UTC on 16 Dec 2026, in 40.6 h. Collision probability 2.4e-4 (about 1 in 4,200), above the 1e-4 threshold. Recommended: 0.042 m/s in-track burn at 10:05 UTC on 15 Dec; probability falls to 3.1e-7."
+    },
+    {
+      "id": "25544-90002-20261218T110000Z",
+      "primary": { "norad_id": 25544, "name": "ISS (ZARYA)", "object_type": "PAYLOAD", "tle_age_days": 0.4 },
+      "secondary": { "norad_id": 90002, "name": "FENGYUN 1C DEB (MOCK)", "object_type": "DEBRIS", "tle_age_days": 9.2 },
+      "tca_utc": "2026-12-18T11:00:00Z",
+      "hours_to_tca": 95.0,
+      "miss_distance_km": 0.25,
+      "relative_speed_kms": 14.1,
+      "pc": 3.0e-6,
+      "pc_method": "foster2d",
+      "pc_mc": null,
+      "risk_score": 42,
+      "risk_level": "MEDIUM",
+      "confidence": 0.31,
+      "encounter_plane": {
+        "miss_x_km": 0.2,
+        "miss_z_km": 0.15,
+        "sigma_major_km": 20.0,
+        "sigma_minor_km": 3.3,
+        "angle_deg": 20.0,
+        "hbr_km": 0.02
+      },
+      "briefing": "MEDIUM risk: FENGYUN 1C DEB (MOCK) passes 0.25 km from ISS (ZARYA) at 11:00 UTC on 18 Dec 2026, in 95.0 h. Collision probability 3.0e-6 (about 1 in 330,000) because the debris orbit data is 9.2 days old and its position is very uncertain. Confidence is low (0.31): wait for fresher tracking data before deciding on a burn."
+    },
+    {
+      "id": "25544-90003-20261219T221000Z",
+      "primary": { "norad_id": 25544, "name": "ISS (ZARYA)", "object_type": "PAYLOAD", "tle_age_days": 0.4 },
+      "secondary": { "norad_id": 90003, "name": "SL-16 R/B (MOCK)", "object_type": "ROCKET_BODY", "tle_age_days": 1.2 },
+      "tca_utc": "2026-12-19T22:10:00Z",
+      "hours_to_tca": 130.2,
+      "miss_distance_km": 3.9,
+      "relative_speed_kms": 7.6,
+      "pc": null,
+      "pc_method": "pending",
+      "pc_mc": null,
+      "risk_score": null,
+      "risk_level": "UNASSESSED",
+      "confidence": null,
+      "encounter_plane": null,
+      "briefing": null
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+# OrbitShield Python dependencies (Python 3.11+)
+# Shared file: add packages only under your own section.
+
+# --- Mani ---
+sgp4
+skyfield
+numpy
+scipy
+pandas
+requests
+python-dotenv
+fastapi
+uvicorn[standard]
+pydantic
+pytest
+# scikit-learn   # optional, Phase 5 ML model
+# xgboost        # optional, Phase 5 ML model
+
+# --- Arjun ---
+plotly
