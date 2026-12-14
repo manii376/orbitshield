@@ -24,8 +24,16 @@ SCREEN_CHUNK_OBJECTS: int = 250  # candidates propagated together (7 days at 60 
 # --- Collision probability and maneuver triggers ---
 PC_MANEUVER_TRIGGER: float = 1e-4  # plan a burn when Pc >= this
 PC_MANEUVER_TARGET: float = 1e-6  # a burn must bring Pc_after <= this (100x margin)
-MONTE_CARLO_SAMPLES: int = 100_000
-MONTE_CARLO_MIN_PC: float = 1e-5  # below this, 100,000 samples expect < 1 hit: pc_mc stays null
+MONTE_CARLO_SAMPLES: int = 100_000  # minimum; adaptive N = clamp(TARGET_HITS / Pc, MIN, MAX) (M-009)
+MONTE_CARLO_MAX_SAMPLES: int = 20_000_000
+MONTE_CARLO_TARGET_HITS: float = 100.0  # expected hits aimed for: ~10% statistical error
+MONTE_CARLO_BATCH: int = 1_000_000  # samples drawn per batch (memory)
+MONTE_CARLO_MIN_PC: float = 1e-6  # below this, even 20 million samples expect < 20 hits: pc_mc stays null
+
+# --- Confidence (Mani's M4.1 formula, documented in risk/assess.py) ---
+CONFIDENCE_AGE_SCALE_DAYS: float = 10.0  # PLACEHOLDER: judgement value, not calibrated. sum of both TLE ages at TCA that halves the age factor
+CONFIDENCE_SIGMA_SCALE: float = 20.0  # PLACEHOLDER: judgement value, not calibrated. in-track sigma / miss ratio that halves the uncertainty factor
+CONFIDENCE_LOW: float = 0.4  # below this, briefings advise waiting for fresher tracking data
 
 # --- Risk levels ---
 # HIGH: Pc >= 1e-4 · MEDIUM: 1e-6 <= Pc < 1e-4 · LOW: Pc < 1e-6
@@ -49,6 +57,12 @@ BURN_SEARCH_START_HOURS_BEFORE_TCA: float = 48.0
 BURN_SEARCH_END_ORBITS_BEFORE_TCA: float = 1.0
 BURN_SEARCH_STEP_ORBITS: float = 0.25
 MAX_ALTITUDE_CHANGE_KM: float = 1.0  # proxy for staying in the station-keeping box
+DELTA_V_GRID_POINTS: int = 25  # log-spaced Δv values from DELTA_V_MIN_MS to DELTA_V_MAX_MS
+RESCREEN_RADIUS_KM: float = 300.0  # screening keeps candidate samples this close to the asset for re-screens
+# A burn is rejected if its re-screen finds a NEW conjunction with Pc >= this. The manoeuvre trigger, not the
+# target: days ahead, TLE in-track sigmas of 20-30 km give ~1e-6..1e-5 to ANY pass within 5 km, so the target
+# (1e-6) rejected every burn for real events (M-009). Lower new events are listed in secondary_conjunctions.
+RESCREEN_REJECT_PC: float = PC_MANEUVER_TRIGGER
 
 # --- Data ---
 DATA_REFRESH_HOURS: float = 2.0  # refresh CelesTrak at most this often; be polite
