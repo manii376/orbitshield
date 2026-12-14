@@ -5,8 +5,8 @@
 - **Person:** Mani
 - **Task:** shared (agreed with teammate)
 - **Branch:** mani/shared-prompt-history
-- **PR:** (filled in when the PR is open)
-- **Status:** in progress
+- **PR:** https://github.com/manii376/orbitshield/pull/7
+- **Status:** done
 
 ## Prompt
 
@@ -75,4 +75,12 @@ Everything else in M-006 stays as written. Finish, merge, and report the PR URL.
 
 ## Result
 
-(filled in when the PR is merged)
+- PR #7 merged (https://github.com/manii376/orbitshield/pull/7). No code changed; `pytest backend/tests`: 77 passed (the single verification at the end).
+- The zip was not found, so the prompt files were written from the session: M-001 to M-006 with exact prompt texts and Results (M-005's Result is complete), plus A-001 (pending, for teammate).
+- `prompts/README.md` and `prompts/INDEX.md` (Mani and teammate sections) were created; all 7 INDEX links resolve to files whose titles carry the ID.
+- CLAUDE.md: `prompts/` ownership rows; Section 7 now has the autonomous-work rule, step 0, the next-3-tasks and prompt-ID rule, and a last step for Result and INDEX.
+- PROJECT_CONTEXT.md v1.2: Sections 7, 11, 12 (new 12.5) and 14 updated.
+- MANI_LOG: M-006 entry; Current status lists M2.1, M2.2 and M2.3 with their dependencies; Notes for teammate cover the prompt rule and the pending `load_catalog` contract proposal for B0.2.
+- **Open points:**
+  - teammate to run A-001 and fill in its Result.
+  - teammate to approve the `load_catalog` default `auto` change with B0.2; then a `[shared]` PR updates Section 8.4.
