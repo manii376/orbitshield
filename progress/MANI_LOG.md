@@ -93,6 +93,20 @@
 
 ## Log entries (newest first)
 
+### 2026-12-15 · Phase 5 · M5.3 Performance: IN PROGRESS, branch unmerged (prompt M-010)
+
+**Status:** stopped by a usage limit during the overnight run. Branch `mani/M5.3-performance` is pushed, **not merged**.
+**Done so far:**
+- Screening runs chunks of candidates in parallel worker processes (`screening/workers.py`: `python -m` subprocesses over pipes, so callers need no main guard; falls back to serial on any worker error).
+  - `screen_chunk` is a pure per-chunk function; config `SCREEN_WORKERS` (default min(6, cores − 1)), `SCREEN_CHUNK_OBJECTS` 250 → 100.
+- Cartosat-3 7-day screen: **60.3 s → 19.5 s** (6 workers, including pool start-up).
+- Same 14 events, ids and misses (to 0.1 m). TCAs differ by 1–3 ms between the two runs; their window starts differ (the catalog's `generated_at` is "now"), so this is not yet a proof that serial and parallel match exactly.
+- `pytest backend/tests`: 199 passed.
+**Not done:** a test comparing serial and parallel on the same window; the planner < 10 s; pre-planning the top 3 events after each screen; before/after report.
+**Not started:** M5.4 (Iridium replay; facts checked: CelesTrak gives about 16:56 UTC, 10 Feb 2009, Iridium 33 = 24946), M5.5, contract v2, M6.1 prep, overnight report.
+
+---
+
 ### 2026-12-15 · Phase 5 · M5.1 Robustness (prompt M-010)
 
 **Task:** Make the degradation parameters real; handle bad inputs; robustness table for the pitch.

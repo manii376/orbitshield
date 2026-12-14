@@ -15,14 +15,16 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
+from sgp4.api import Satrec
 
 from orbitshield import config
 from orbitshield.data.degrade import degrade
 from orbitshield.models import (AssetRef, Catalog, CatalogObject, Conjunction, ConjunctionList, ConjunctionObject,
                                 Degradation, RiskLevel, Window)
 from orbitshield.propagation.sgp4_batch import julian, satrecs, teme_states, time_grid
-from orbitshield.screening.core import Event, screen_trajectories
+from orbitshield.screening.core import screen_trajectories
 from orbitshield.screening.prefilter import prefilter
+from orbitshield.screening.workers import run_chunks
 
 
 @dataclass
@@ -30,7 +32,9 @@ class ScreenStats:
     catalog_size: int = 0
     candidates: int = 0
     events: int = 0
-    seconds: dict[str, float] = field(default_factory=dict)  # prefilter, propagation, search, refine, total
+    workers: int = 1  # processes that screened the chunks
+    # prefilter and total: wall-clock; propagation, search, refine: summed over the workers (CPU time)
+    seconds: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass
@@ -79,10 +83,69 @@ def _block(o: CatalogObject) -> ConjunctionObject:
     return ConjunctionObject(norad_id=o.norad_id, name=o.name, object_type=o.object_type, tle_age_days=o.tle_age_days)
 
 
+def screen_chunk(asset_lines: tuple[str, str], objs: list[tuple], times: np.ndarray, secs: np.ndarray,
+                 jd0: float, fr0: float, report_km: float, step_s: float, window_s: float, radius_km: float) -> dict:
+    """Screen one chunk of candidates (pure function: runs here or in a worker process, screening/workers.py).
+
+    objs: (norad_id, line1, line2, offset_km) per candidate; offset_km is the robustness-lab position noise.
+    Returns events (norad_id, tca_s, miss_km, rel_speed_kms) inside the window, the chunk's near-asset
+    samples for NearCache (local object index, time index, r, v; sorted by object then time) and timings.
+    """
+    seconds = {"propagation": 0.0, "search": 0.0, "refine": 0.0}
+    tp = time.perf_counter()
+    asset_sat = Satrec.twoline2rv(*asset_lines)
+    ra, va, _ = teme_states([asset_sat], np.zeros(1, bool), times)
+    ra, va = ra[0], va[0]
+    sats, bad = [], np.zeros(len(objs), bool)
+    for k, (_, l1, l2, _) in enumerate(objs):
+        try:
+            sats.append(Satrec.twoline2rv(l1, l2))
+        except Exception:  # an odd TLE must not stop the batch; sgp4 flags most bad TLEs via error codes
+            bad[k] = True
+            sats.append(None)
+    off = np.array([o[3] for o in objs], dtype=float).reshape(len(objs), 3)
+    r, v, _ = teme_states(sats, bad, times)
+    if off.any():
+        r += off[:, None, :]
+    seconds["propagation"] = time.perf_counter() - tp
+
+    def sgp4_at(sat, s):
+        e, rr, vv = sat.sgp4(jd0, fr0 + s / 86400.0)
+        return (np.array(rr), np.array(vv)) if e == 0 else (np.full(3, np.nan), np.full(3, np.nan))
+
+    def state_fn(i, s):
+        tr = time.perf_counter()
+        (rc, vc), (r_a, v_a) = sgp4_at(sats[i], s), sgp4_at(asset_sat, s)
+        seconds["refine"] += time.perf_counter() - tr
+        return rc + off[i] - r_a, vc - v_a
+
+    ts = time.perf_counter()
+    found = screen_trajectories(secs, (ra, va), (r, v), [o[0] for o in objs], report_km, state_fn)
+    events = [(e.norad_id, e.tca_s, e.miss_km, e.rel_speed_kms) for e in found if 0.0 <= e.tca_s <= window_s]
+
+    with np.errstate(invalid="ignore"):
+        d = np.linalg.norm(r - ra, axis=2)
+        speed = np.linalg.norm(v - va, axis=2)
+        pair = (np.minimum(d[:, :-1], d[:, 1:]) <= radius_km + np.maximum(speed[:, :-1], speed[:, 1:]) * step_s / 2)
+    keep = np.zeros(d.shape, bool)
+    keep[:, :-1] |= pair
+    keep[:, 1:] |= pair
+    rows_o, rows_t = np.nonzero(keep)  # row-major: sorted by (object, time)
+    used, local = np.unique(rows_o, return_inverse=True)
+    seconds["search"] = time.perf_counter() - ts - seconds["refine"]
+    return {"events": events, "used": used.astype(np.int64), "obj": local.astype(np.int32), "t": rows_t.astype(np.int32),
+            "r": r[keep], "v": v[keep], "seconds": seconds}
+
+
 def screen(catalog: Catalog, asset_id: int, start: datetime, days: float = config.PREDICTION_WINDOW_DAYS,
            report_km: float = config.REPORT_THRESHOLD_KM, step_s: float = config.COARSE_STEP_S,
-           chunk: int = config.SCREEN_CHUNK_OBJECTS) -> tuple[list[Conjunction], ScreenStats]:
-    """Conjunctions of the asset with every catalog object within report_km over the window, sorted by TCA."""
+           chunk: int = config.SCREEN_CHUNK_OBJECTS,
+           workers: int | None = None) -> tuple[list[Conjunction], ScreenStats]:
+    """Conjunctions of the asset with every catalog object within report_km over the window, sorted by TCA.
+
+    Chunks of candidates are screened in parallel worker processes (screening/workers.py; workers=None:
+    config.SCREEN_WORKERS, 1: in this process). Chunks are independent, so the result is the same either way.
+    """
     t_start = time.perf_counter()
     stats = ScreenStats(catalog_size=catalog.count)
     asset = find_asset(catalog, asset_id)
@@ -99,65 +162,33 @@ def screen(catalog: Catalog, asset_id: int, start: datetime, days: float = confi
     secs = (times - times[0]) / np.timedelta64(1, "s") - step_s  # seconds after the window start
     jd0, fr0 = (float(x[0]) for x in julian(times[:1] + np.timedelta64(int(step_s * 1000), "ms")))
     (asset_sat,), asset_bad = satrecs([asset])
-    tp = time.perf_counter()
     ra, va, _ = teme_states([asset_sat], asset_bad, times)
-    stats.seconds["propagation"] = time.perf_counter() - tp
-    stats.seconds["refine"] = 0.0
-    stats.seconds["search"] = 0.0
 
-    def sgp4_at(sat, s):
-        e, r, v = sat.sgp4(jd0, fr0 + s / 86400.0)
-        return (np.array(r), np.array(v)) if e == 0 else (np.full(3, np.nan), np.full(3, np.nan))
+    asset_lines = (asset.tle_line1, asset.tle_line2)
+    tasks = [(asset_lines, [(o.norad_id, o.tle_line1, o.tle_line2, o._offset_km) for o in cands[c0:c0 + chunk]],
+              times, secs, jd0, fr0, report_km, step_s, window_s, config.RESCREEN_RADIUS_KM)
+             for c0 in range(0, len(cands), chunk)]
+    workers = config.SCREEN_WORKERS if workers is None else workers
+    results, stats.workers = run_chunks(tasks, workers)
+    stats.seconds.update({k: sum(res["seconds"][k] for res in results) for k in ("propagation", "search", "refine")})
 
-    events: list[tuple[Event, CatalogObject]] = []
+    events: list[tuple[tuple, CatalogObject]] = []
     near_objs, near_rows = [], []  # NearCache parts
-    for c0 in range(0, len(cands), chunk):
-        objs = cands[c0:c0 + chunk]
-        sats, bad = satrecs(objs)
-        off = np.array([o._offset_km for o in objs])  # robustness-lab position noise (data/degrade.py), else 0
-        tp = time.perf_counter()
-        r, v, _ = teme_states(sats, bad, times)
-        if off.any():
-            r += off[:, None, :]
-        stats.seconds["propagation"] += time.perf_counter() - tp
-
-        refine_time = [0.0]
-
-        def state_fn(i, s, sats=sats, off=off, refine_time=refine_time):
-            tr = time.perf_counter()
-            (rc, vc), (r_a, v_a) = sgp4_at(sats[i], s), sgp4_at(asset_sat, s)
-            refine_time[0] += time.perf_counter() - tr
-            return rc + off[i] - r_a, vc - v_a
-
-        ts = time.perf_counter()
-        found = screen_trajectories(secs, (ra[0], va[0]), (r, v), [o.norad_id for o in objs], report_km, state_fn)
-        stats.seconds["search"] += time.perf_counter() - ts - refine_time[0]
-        stats.seconds["refine"] += refine_time[0]
-        by_id = {o.norad_id: o for o in objs}
-        events += [(e, by_id[e.norad_id]) for e in found if 0.0 <= e.tca_s <= window_s]
-
-        with np.errstate(invalid="ignore"):
-            d = np.linalg.norm(r - ra, axis=2)
-            speed = np.linalg.norm(v - va, axis=2)
-            pair = (np.minimum(d[:, :-1], d[:, 1:])
-                    <= config.RESCREEN_RADIUS_KM + np.maximum(speed[:, :-1], speed[:, 1:]) * step_s / 2)
-        keep = np.zeros(d.shape, bool)
-        keep[:, :-1] |= pair
-        keep[:, 1:] |= pair
-        rows_o, rows_t = np.nonzero(keep)  # row-major: sorted by (object, time)
-        if len(rows_o):
-            used, local = np.unique(rows_o, return_inverse=True)
-            near_rows.append((local + len(near_objs), rows_t, r[keep], v[keep]))
-            near_objs += [objs[i] for i in used]
+    by_id = {o.norad_id: o for o in cands}
+    for c0, res in zip(range(0, len(cands), chunk), results):
+        events += [(e, by_id[e[0]]) for e in res["events"]]
+        if len(res["obj"]):
+            near_rows.append((res["obj"] + len(near_objs), res["t"], res["r"], res["v"]))
+            near_objs += [cands[c0 + i] for i in res["used"]]
 
     conjunctions = []
-    for e, obj in sorted(events, key=lambda x: x[0].tca_s):
-        tca = t0 + timedelta(milliseconds=round(e.tca_s * 1000))
+    for (_, tca_s, miss_km, speed_kms), obj in sorted(events, key=lambda x: x[0][1]):
+        tca = t0 + timedelta(milliseconds=round(tca_s * 1000))
         conjunctions.append(Conjunction(
             id=f"{asset.norad_id}-{obj.norad_id}-{tca:%Y%m%dT%H%M%SZ}",
             primary=_block(asset), secondary=_block(obj),
-            tca_utc=tca, hours_to_tca=round(e.tca_s / 3600, 3),
-            miss_distance_km=round(e.miss_km, 4), relative_speed_kms=round(e.rel_speed_kms, 4),
+            tca_utc=tca, hours_to_tca=round(tca_s / 3600, 3),
+            miss_distance_km=round(miss_km, 4), relative_speed_kms=round(speed_kms, 4),
             pc=None, pc_method="pending", pc_mc=None, risk_score=None, risk_level=RiskLevel.UNASSESSED,
             confidence=None, encounter_plane=None, briefing=None,
         ))
