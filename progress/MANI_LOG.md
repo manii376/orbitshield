@@ -93,6 +93,38 @@
 
 ## Log entries (newest first)
 
+### 2026-12-15 · Phase 5 · M5.5 Synthetic threat generator (prompt M-010)
+
+**Task:** `engine.make_synthetic_threat(...)`: a demo debris object, built with `sgp4init`, that meets the asset as asked.
+**What was done:**
+- `data/synthetic.py` (new) and `engine.make_synthetic_threat(asset_id, tca, miss_km, relative_speed_kms, approach="crossing", catalog=None)`. Returns a `CatalogObject`: "SYNTHETIC DEBRIS (DEMO)", type DEBRIS, the lowest NORAD ID in 90000–90999 not used in the catalog (none are used in today's Space-Track catalog).
+- Geometry at the TCA:
+  - The debris velocity is the asset's rotated about the radial axis by θ = 2·asin(v_rel / 2|v|): same speed, so a realistic orbit at the asset's altitude.
+  - The miss offset is the radial direction made perpendicular to v_rel, so the TCA is a true minimum.
+  - "head-on" = the same with θ ≥ 150° (v_rel ≥ ~14.7 km/s in LEO). A slower head-on needs a sub-circular speed: my first version did that and put the perigee 36 km below the surface.
+- Fit: Newton iteration on all six SGP4 mean elements through a TLE round trip, in non-singular form (e·cos ω, e·sin ω, λ = ω + M) because near-circular orbits made the plain form stall at 4–100 km errors.
+  - Two stages: first with the epoch at the TCA (the osculating guess is km-close), then carried back to the asset's TLE epoch with SGP4's own secular rates and refined.
+  - ~0.01 s per threat. Result on Cartosat-3: TCA within 1 ms, miss within 0.3 m, relative speed exact (0.5–15 km/s).
+**Outputs** (`notebooks/mani/synthetic_demo.md`): Cartosat-3, threat at now + 30 h, 0.2 km, 14 km/s crossing:
+- Found at TCA +0.002 s, miss 0.2022 km, Pc **6.1e-4** (MC 6.2e-4), **HIGH** (score 80), confidence 0.80.
+- Plan (4.3 s): **−0.0292 m/s** in-track 24.5 h before TCA → Pc 6.4e-7, miss 3.04 km.
+- Return +0.0293 m/s; total **0.0585 m/s**; altitude change 0.106 km; 17 secondary conjunctions, worst 3.5e-5 (OBJECT B, already 3.8e-5 before).
+**Files changed:** `backend/orbitshield/data/synthetic.py` (new), `engine.py`, `backend/tests/test_synthetic.py` (new), `notebooks/mani/synthetic_demo.md` (new).
+**Tests / results:** `pytest backend/tests`: 213 passed (+9).
+- The screen finds the threat with TCA < 1 s and miss < 50 m of the request, and the relative speed < 0.05 km/s off. Cases: crossing 14, 3 and 0.8 km/s; head-on 15.2 km/s; misses 0.05–1.5 km.
+- The planted threat is CRITICAL (Pc > 1e-4, TCA < 24 h).
+- IDs don't clash; impossible geometry and an unknown asset raise.
+**Decisions:**
+- The relative speed for the demo is 14 km/s (the prompt gave none; typical for LEO crossings).
+- The TLE epoch is the asset's: the threat looks as fresh as the asset's data, not a future-dated TLE.
+- B* = 0 (no drag): fine for a few days.
+- `catalog` is an extra optional argument (the asset's TLE comes from it).
+**Placeholders / assumptions:** none.
+**Issues:** the threat's orbit crosses the asset's again on later passes (Pc ≤ 2.2e-7 in the demo).
+**Next:** contract v2 (shared PR, unmerged).
+
+---
+
 ### 2026-12-15 · Phase 5 · M5.4 Historical replay: Iridium 33 – Cosmos 2251 (prompt M-010)
 
 **Task:** Backend support for historical runs; replay the 2009 collision with only the TLEs available at T−3 d, T−2 d, T−1 d and T−12 h.
