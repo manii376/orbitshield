@@ -93,6 +93,64 @@
 
 ## Log entries (newest first)
 
+### 2026-12-15 · Phase 5 · M5.0 Confirmations and confidence re-scale (prompt M-010)
+
+**Task:** Record the confirmed re-screen rule; re-scale `confidence` so it is not "low" for nearly every event.
+**What was done:**
+- **Decision confirmed by Mani:** a burn is rejected only when its re-screen finds a new conjunction with Pc ≥ 1e-4 (`RESCREEN_REJECT_PC` = `PC_MANEUVER_TRIGGER`). Documented in `config.py`.
+- New confidence = 1 / (1 + σ_in / σ½).
+  - σ_in is the combined calibrated in-track sigma at TCA, √(σ_in1² + σ_in2²), so it grows with both TLE ages.
+  - σ½ comes from calibration.json: σ_in for two low-regime TLEs both `CONFIDENCE_HALF_AGE_DAYS` = 3 days old (8.96 km).
+  - Low regime (Cartosat-3), both TLEs at the same age at TCA:
+
+    | Age | Confidence |
+    | --- | --- |
+    | 0.5 d | 0.96 |
+    | 1 d | 0.89 |
+    | 3 d | 0.50 |
+    | 7 d | 0.16 |
+    | 10 d | 0.08 |
+
+    That meets the targets (≥ 0.7, ~0.5, ≤ 0.25).
+  - Higher orbits (perigee ≥ 600 km) keep their accuracy longer, so the same ages give higher confidence there.
+- Removed: the M4.1 miss-distance factor and the two placeholder scales (`CONFIDENCE_AGE_SCALE_DAYS`, `CONFIDENCE_SIGMA_SCALE`). Confidence is now purely about data quality.
+- The "low confidence" sentence is unchanged below 0.4.
+**Outputs:** Cartosat-3, 7 days from 2026-12-14 19:21:39Z (Space-Track refreshed since M-009: 14 events now, not 17; the earlier `gp.json` was overwritten by the 2-hourly refresh, so the 17 can't be re-run). Ages are each TLE's age at TCA (age now + time to TCA):
+
+| Secondary | NORAD | Ages at TCA (d) | Pc | Old conf (M4.1) | New conf | Level |
+| --- | --- | --- | --- | --- | --- | --- |
+| OBJECT B | 100652 | 4.42 / 4.43 | 3.82e-5 | n/a | 0.317 | MEDIUM |
+| OBJECT D | 59808 | 3.97 / 3.97 | 2.83e-5 | n/a | 0.365 | MEDIUM |
+| CZ-4C DEB | 37567 | 3.54 / 4.14 | 1.29e-5 | 0.349 | 0.377 | MEDIUM |
+| NUSAT-64 | 101099 | 4.10 / 6.28 | 1.96e-6 | n/a | 0.231 | MEDIUM |
+| SPRITE | 100954 | 5.42 / 5.62 | 8.48e-7 | n/a | 0.230 | LOW |
+| PEGASUS DEB | 39922 | 5.09 / 9.92 | 1.41e-7 | n/a | 0.113 | LOW |
+| FLOCK 4H 30 | 66733 | 2.68 / 2.88 | 3.05e-10 | n/a | 0.536 | LOW |
+| CELTEE 1 | 41850 | 4.18 / 4.34 | 2.24e-12 | n/a | 0.333 | LOW |
+| CELTEE 1 | 41850 | 4.12 / 4.28 | 1.78e-12 | n/a | 0.340 | LOW |
+| SATELIOT_8 | 100952 | 2.19 / 2.39 | 2.45e-13 | 0.610 | 0.628 | LOW |
+| GYEONGGISAT-2A | 100950 | 2.19 / 2.39 | 8.75e-24 | 0.579 | 0.628 | LOW |
+| GEN1A-2 | 69005 | 1.11 / 1.55 | 7.38e-46 | 0.751 | 0.816 | LOW |
+| SBSS (USA 216) | 37168 | 1.77 / 2.19 | 2.30e-96 | 0.664 | 0.686 | LOW |
+| ORBASTRO-JEN1 | 69006 | 0.52 / 0.63 | 0 (below double precision) | 0.837 | 0.949 | LOW |
+
+**Files changed:** `backend/orbitshield/config.py`, `risk/assess.py`, `backend/tests/test_briefing.py`
+**Tests / results:** `pytest backend/tests`: 180 passed.
+- Confidence tests now check:
+  - Bounded on 500 random sigmas.
+  - Strictly decreasing in sigma and in either age, in both regimes.
+  - 0.5 exactly at σ½.
+  - The three age targets.
+  - Higher orbits score higher at the same age.
+**Decisions:**
+- Confidence measures data quality only (calibrated in-track sigma), with no miss-distance term, so the age targets hold whatever the geometry. The dilution-region warning moves to the briefing only if needed later.
+- σ½ is computed from calibration.json, not hard-coded, so a re-calibration keeps "3 days → 0.5".
+**Placeholders / assumptions:** none (the two M4.1 placeholder scales are gone).
+**Issues:** 9 of 14 events are still below 0.4. The ages that count are ages **at TCA**: a TLE that is 1 day old today is 4 days old at a TCA 3 days ahead, so events days away are legitimately low-confidence. The message now flips as TCA approaches and fresher TLEs arrive.
+**Next:** M5.1.
+
+---
+
 ### 2026-12-15 · Phase 4 · M4.4 Live manoeuvre and scenario endpoints (prompt M-009)
 
 **Task:** `GET /api/conjunctions/{id}/maneuver` returns the real plan; `/api/scenarios` reads `scenarios/output/`; `engine.plan_maneuver` per Section 8.4.
