@@ -201,9 +201,10 @@ def test_planted_conjunction_end_to_end(planted):
     assert c.secondary.object_type == ObjectType.DEBRIS and c.primary.norad_id == 25544
     assert abs(c.hours_to_tca - (c.tca_utc - start).total_seconds() / 3600) < 1e-3
 
-    result, stats = conjunction_list(catalog, 25544, start, days=1 / 24, noise_km=0.5)
+    result, stats, degraded = conjunction_list(catalog, 25544, start, days=1 / 24, noise_km=0.5)
     ConjunctionList.model_validate(result.model_dump())
     assert result.degradation.noise_km == 0.5 and result.asset.norad_id == 25544
+    assert degraded._degradation == (0.0, 0.5, 0.0) and "Degraded for the robustness lab" in result.notes
     assert stats.candidates >= 1 and PLANTED_ID in {x.secondary.norad_id for x in result.conjunctions}
 
 

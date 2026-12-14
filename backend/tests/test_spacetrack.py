@@ -134,30 +134,90 @@ def test_failed_login_raises_and_still_logs_out(creds):
 # --- engine source selection ---
 
 
+class Source:
+    """Fake loader: answers from "download" when up, from "cache" when allowed; records each call."""
+
+    def __init__(self, name, used, up=True, cache=True):
+        self.name, self.used, self.up, self.cache = name, used, up, cache
+
+    def __call__(self, as_of=None, fetch_allowed=True, stale_ok=True):
+        self.used.append((self.name, fetch_allowed, stale_ok))
+        if fetch_allowed and self.up:
+            return Catalog(source="live", generated_at=NOW, notes=f"{self.name} live", count=0, objects=[])
+        if stale_ok and self.cache:
+            return Catalog(source="live", generated_at=NOW, notes=f"{self.name} stale cache", count=0, objects=[])
+        raise RuntimeError(f"{self.name} down")
+
+
 @pytest.fixture
 def sources(monkeypatch):
     used = []
-    monkeypatch.setattr(engine.celestrak, "load_catalog", lambda as_of=None: used.append("celestrak") or "C")
-    monkeypatch.setattr(engine.spacetrack, "load_catalog", lambda as_of=None: used.append("spacetrack") or "S")
-    return used
+    fakes = {"spacetrack": Source("spacetrack", used), "celestrak": Source("celestrak", used)}
+    monkeypatch.setattr(engine.spacetrack, "load_catalog", fakes["spacetrack"])
+    monkeypatch.setattr(engine.celestrak, "load_catalog", fakes["celestrak"])
+    return used, fakes
 
 
 def test_auto_uses_spacetrack_with_credentials(sources, creds):
-    assert engine.load_catalog() == "S" and sources == ["spacetrack"]
+    used, _ = sources
+    assert engine.load_catalog().notes == "spacetrack live" and used == [("spacetrack", True, False)]
 
 
 def test_auto_falls_back_to_celestrak_without_credentials(sources, monkeypatch):
+    used, _ = sources
     monkeypatch.delenv("SPACETRACK_USER", raising=False)
     monkeypatch.delenv("SPACETRACK_PASSWORD", raising=False)
-    assert engine.load_catalog() == "C" and sources == ["celestrak"]
+    assert engine.load_catalog().notes == "celestrak live" and used == [("celestrak", True, True)]
 
 
-def test_auto_falls_back_when_spacetrack_fails(sources, creds, monkeypatch):
-    def boom(as_of=None):
-        raise RuntimeError("no data")
-    monkeypatch.setattr(engine.spacetrack, "load_catalog", boom)
-    assert engine.load_catalog() == "C" and sources == ["celestrak"]
+def test_auto_spacetrack_down_uses_celestrak(sources, creds):
+    used, fakes = sources
+    fakes["spacetrack"].up = False
+    cat = engine.load_catalog()
+    assert cat.notes.startswith("celestrak live Fallback to CelesTrak: Space-Track unavailable (spacetrack down)")
+    assert used == [("spacetrack", True, False), ("celestrak", True, False)]
+
+
+def test_auto_both_down_uses_spacetrack_cache_then_celestrak_cache(sources, creds):
+    used, fakes = sources
+    fakes["spacetrack"].up = fakes["celestrak"].up = False
+    cat = engine.load_catalog()
+    assert cat.notes.startswith("spacetrack stale cache Fallback to Space-Track cache:") and "CelesTrak unavailable" in cat.notes
+    assert used == [("spacetrack", True, False), ("celestrak", True, False), ("spacetrack", False, True)]  # 1 download try
+    used.clear()
+    fakes["spacetrack"].cache = False
+    assert engine.load_catalog().notes.startswith("celestrak stale cache Fallback to CelesTrak cache:")
+    fakes["celestrak"].cache = False
+    with pytest.raises(RuntimeError, match="No catalog from any source"):
+        engine.load_catalog()
 
 
 def test_explicit_sources(sources):
-    assert engine.load_catalog("spacetrack") == "S" and engine.load_catalog("celestrak") == "C"
+    assert engine.load_catalog("spacetrack").notes == "spacetrack live"
+    assert engine.load_catalog("celestrak").notes == "celestrak live"
+
+
+def test_stale_cache_warning_gives_its_age(tmp_path):
+    load(tmp_path, lambda url: gp_json())
+    t = (NOW - timedelta(hours=30)).timestamp()
+    os.utime(tmp_path / "spacetrack" / "gp.json", (t, t))
+    cat = spacetrack.load_catalog(now=NOW, fetch=lambda url: 1 / 0, cache_dir=tmp_path)
+    assert "using cached gp.json, 30.0 h old (stale)" in cat.notes
+    with pytest.raises(RuntimeError):  # fresh-only: a stale cache is refused
+        spacetrack.load_catalog(now=NOW, fetch=lambda url: 1 / 0, cache_dir=tmp_path, stale_ok=False)
+    calls = []
+    cat = spacetrack.load_catalog(now=NOW, fetch=lambda url: calls.append(url), cache_dir=tmp_path, fetch_allowed=False)
+    assert calls == [] and "downloads not attempted; using cached gp.json" in cat.notes
+
+
+@pytest.mark.parametrize("text", ['[{"TLE_LINE1": ""}]', '[{"NORAD_CAT_ID": "1", "TLE_LINE1": "junk", "TLE_LINE2": "junk"}]'])
+def test_spacetrack_without_usable_tles_raises(tmp_path, text):
+    with pytest.raises(RuntimeError, match="no usable TLEs"):
+        load(tmp_path, lambda url: text)
+
+
+def test_corrupt_spacetrack_cache_raises(tmp_path):
+    (tmp_path / "spacetrack").mkdir()
+    (tmp_path / "spacetrack" / "gp.json").write_text('[{"TLE_LINE1": "x"')  # truncated, but fresh
+    with pytest.raises(RuntimeError, match="unreadable"):
+        load(tmp_path, lambda url: gp_json())
