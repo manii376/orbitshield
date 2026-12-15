@@ -376,3 +376,18 @@ def test_scenarios_read_from_output_folder(no_scenario_files):
     assert_error(client.get("/api/scenarios/deceptive-miss"), 404, "SCENARIO_NOT_FOUND")  # mock names are gone
     assert_error(client.get("/api/scenarios/deceptive.miss"), 404, "SCENARIO_NOT_FOUND")  # names: letters, digits, - _
     assert client.get("/api/scenarios/..%2F..%2FREADME").status_code == 404
+
+
+def test_committed_scenario_outputs_match_contract():
+    """The demo scenarios in scenarios/output/ (M6.3, scenarios/build_scenarios.py) parse as ScenarioDetail,
+    and the synthetic-threat demo keeps its HIGH event with a plan."""
+    files = sorted((EXAMPLES_DIR.parents[1] / "scenarios" / "output").glob("*.json"))
+    assert files
+    details = {f.stem: ScenarioDetail.model_validate_json(f.read_text(encoding="utf-8")) for f in files}
+    for name, d in details.items():
+        assert d.scenario.name == name
+        assert set(d.maneuvers) <= {c.id for c in d.conjunctions.conjunctions}
+    if "synthetic-threat-cartosat3" in details:
+        d = details["synthetic-threat-cartosat3"]
+        high = [c for c in d.conjunctions.conjunctions if c.risk_level == "HIGH"]
+        assert high and high[0].id in d.maneuvers
