@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>OrbitShield</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/Widgets/widgets.css">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/Cesium.js"></script>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <!-- config.js is gitignored (copy config.example.js); a missing file just means no token and the defaults -->
+  <script src="config.js"></script>
+</head>
+<body>
+  <div id="banner" class="banner" hidden></div>
+  <main class="layout">
+    <div id="globe" class="globe"></div>
+    <aside class="panel">
+      <header class="panel-head">
+        <h1>OrbitShield</h1>
+        <div class="controls">
+          <label>Scenario
+            <select id="scenario"><option value="">Live: current catalog</option></select>
+          </label>
+          <button id="mode" type="button" title="Switch between the running API and the contract examples"></button>
+        </div>
+        <p id="status" class="status" role="status"></p>
+        <p id="legend" class="legend">
+          <span class="dot PAYLOAD"></span>payload <span class="dot ROCKET_BODY"></span>rocket body
+          <span class="dot DEBRIS"></span>debris <span class="dot UNKNOWN"></span>unknown <span class="dot ASSET"></span>asset
+        </p>
+      </header>
+
+      <section>
+        <h2>Alerts <span id="alert-count" class="muted"></span></h2>
+        <ol id="alerts" class="alerts"></ol>
+      </section>
+
+      <section id="detail" hidden>
+        <h2>Encounter</h2>
+        <p id="briefing" class="briefing"></p>
+        <dl id="facts" class="facts"></dl>
+        <div id="encounter-plot" class="plot"></div>
+      </section>
+
+      <section id="maneuver" hidden>
+        <h2>Manoeuvre plan</h2>
+        <p id="maneuver-status" class="status"></p>
+        <div id="maneuver-body" hidden>
+          <p id="badge" class="badge"></p>
+          <dl id="burn" class="facts"></dl>
+          <p id="plan-briefing" class="briefing"></p>
+          <div id="tradeoff-plot" class="plot"></div>
+          <p class="muted small">Globe: white = orbit before the burn, cyan = after.</p>
+        </div>
+      </section>
+    </aside>
+  </main>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
