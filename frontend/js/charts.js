@@ -69,3 +69,32 @@ export function tradeoffPlot(el, plan) {
       hline(plan.pc_target, "#4cc38a", `target ${plan.pc_target.toExponential(0)}`)],
   }, CONFIG);
 }
+
+const LEVEL_COLOR = { CRITICAL: "#ff3b5c", HIGH: "#ff8a3d", MEDIUM: "#f5c542", LOW: "#4cc38a", UNASSESSED: "#7c8799" };
+
+/**
+ * Replay timeline: one point per analysis time (scenario as_of) with the Pc of its top event, coloured by level.
+ * runs: [{name, asOf: Date, conjunction}], current: the loaded scenario's name; onPick(name) on click.
+ */
+export function timelinePlot(el, runs, current, onPick) {
+  const pcFloor = 1e-12;
+  const trace = (rs, extra) => ({
+    x: rs.map((r) => r.asOf), y: rs.map((r) => Math.max(r.conjunction?.pc ?? pcFloor, pcFloor)),
+    customdata: rs.map((r) => r.name), mode: "markers", ...extra,
+    text: rs.map((r) => r.conjunction ? `${r.conjunction.risk_level}, miss ${r.conjunction.miss_distance_km.toFixed(2)} km,`
+      + ` confidence ${r.conjunction.confidence?.toFixed(2) ?? "n/a"}` : "no event"),
+    hovertemplate: "%{x|%d %b %H:%M} UTC: Pc %{y:.1e}<br>%{text}<extra></extra>",
+  });
+  const traces = [
+    { ...trace(runs, {}), mode: "lines", line: { color: "#46c8ff", width: 1 }, hoverinfo: "skip", hovertemplate: undefined },
+    trace(runs, { name: "analyses", marker: { size: 12, color: runs.map((r) => LEVEL_COLOR[r.conjunction?.risk_level] || "#7c8799"),
+      line: { color: runs.map((r) => (r.name === current ? "#fff" : "rgba(0,0,0,0)")), width: 2 } } }),
+  ];
+  Plotly.react(el, traces, {
+    ...DARK, showlegend: false, margin: { l: 52, r: 10, t: 10, b: 36 },
+    xaxis: { title: "analysis time (UTC)", gridcolor: "#223049" },
+    yaxis: { title: "Pc", type: "log", exponentformat: "power", gridcolor: "#223049" },
+  }, CONFIG);
+  el.removeAllListeners?.("plotly_click");
+  el.on("plotly_click", (ev) => onPick(ev.points[0].customdata));
+}

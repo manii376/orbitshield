@@ -31,6 +31,24 @@
         </p>
       </header>
 
+      <section id="timeline" hidden>
+        <h2>Replay timeline</h2>
+        <p class="muted small">Each point is one analysis with only the TLEs available then. Click a point to load it.</p>
+        <div id="timeline-plot" class="plot short"></div>
+      </section>
+
+      <section id="lab">
+        <h2>Robustness lab</h2>
+        <p class="muted small">Degrade the input data and screen again (each setting takes about 20 s the first time).</p>
+        <div class="lab">
+          <label>Extra TLE age <output id="age-out">0</output> d<input id="age" type="range" min="0" max="7" step="1" value="0"></label>
+          <label>Position noise <output id="noise-out">0</output> km<input id="noise" type="range" min="0" max="2" step="0.5" value="0"></label>
+          <label>Objects dropped <output id="drop-out">0</output>%<input id="drop" type="range" min="0" max="30" step="10" value="0"></label>
+          <button id="rescreen" type="button">Screen again</button>
+        </div>
+        <p id="lab-result" class="status small"></p>
+      </section>
+
       <section>
         <h2>Alerts <span id="alert-count" class="muted"></span></h2>
         <ol id="alerts" class="alerts"></ol>

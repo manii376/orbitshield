@@ -8,8 +8,8 @@
  },
  "conjunctions": {
   "source": "scenario",
-  "generated_at": "2026-12-15T13:44:52.000Z",
-  "notes": "Screened 12835 of 32675 objects (altitude-band prefilter \u00b150 km) over 7 days at 60 s in 23.5 s. Pc: Foster 2D, hard-body radius 20 m, position uncertainty from TLE age, calibrated (calibration.json); Monte Carlo (100 / Pc samples, 100,000 to 20,000,000) when Pc >= 1e-06.",
+  "generated_at": "2026-12-15T13:57:34.000Z",
+  "notes": "Screened 12835 of 32675 objects (altitude-band prefilter \u00b150 km) over 7 days at 60 s in 21.0 s. Pc: Foster 2D, hard-body radius 20 m, position uncertainty from TLE age, calibrated (calibration.json); Monte Carlo (100 / Pc samples, 100,000 to 20,000,000) when Pc >= 1e-06.",
   "asset": {
    "norad_id": 44804,
    "name": "CARTOSAT 3"
@@ -573,8 +573,8 @@
  "maneuvers": {
   "44804-90000-20261216T032408Z": {
    "source": "scenario",
-   "generated_at": "2026-12-15T13:45:00.000Z",
-   "notes": "Searched 75 burn times \u00d7 6 directions \u00d7 25 \u0394v values (4050 linear evaluations); verified 1 with the non-linear delta method (rejected: none). Linear vs non-linear Pc_after for the chosen burn: 7.492e-07 vs 7.165e-07. Re-screened 10235 nearby objects; largest displacement 9.5 km (re-screen valid to 295 km). delta_v_ms is signed along the direction (+ prograde / outward / orbit-normal). The re-screen and trajectory_after include the return burn. Planned in 5.8 s.",
+   "generated_at": "2026-12-15T13:57:41.000Z",
+   "notes": "Searched 75 burn times \u00d7 6 directions \u00d7 25 \u0394v values (4050 linear evaluations); verified 1 with the non-linear delta method (rejected: none). Linear vs non-linear Pc_after for the chosen burn: 7.492e-07 vs 7.165e-07. Re-screened 10235 nearby objects; largest displacement 9.5 km (re-screen valid to 295 km). delta_v_ms is signed along the direction (+ prograde / outward / orbit-normal). The re-screen and trajectory_after include the return burn. Planned in 5.2 s.",
    "conjunction_id": "44804-90000-20261216T032408Z",
    "pc_before": 0.000593454928712555,
    "pc_target": 1e-06,

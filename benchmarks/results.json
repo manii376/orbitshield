@@ -1,0 +1,174 @@
+{
+ "machine": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD, 12 CPUs, Python 3.12.4",
+ "catalog": {
+  "source": "live",
+  "generated_at": "2026-12-14 20:24:09+00:00",
+  "objects": 32674,
+  "load_s": 0.5
+ },
+ "screen": {
+  "asset": 44804,
+  "days": 7.0,
+  "events": 14,
+  "seconds": 23.1,
+  "pairs_per_second": 1412
+ },
+ "plan": {
+  "event": "OBJECT B, Pc 3.8e-05",
+  "seconds": 5.4,
+  "delta_v_ms": 0.11,
+  "total_delta_v_ms": 0.2196,
+  "pc_after": 6.084174746073818e-07,
+  "options": 25
+ },
+ "pc_vs_mc": [
+  {
+   "source": "live screen",
+   "pair": "CARTOSAT 3 / CZ-4C DEB",
+   "pc": 1.2901265691456079e-05,
+   "pc_mc": 1.4320405791275312e-05,
+   "log10_diff": 0.045
+  },
+  {
+   "source": "live screen",
+   "pair": "CARTOSAT 3 / OBJECT D",
+   "pc": 2.825552742366858e-05,
+   "pc_mc": 2.684275514038761e-05,
+   "log10_diff": 0.022
+  },
+  {
+   "source": "live screen",
+   "pair": "CARTOSAT 3 / NUSAT-64 (GLADYS WEST)",
+   "pc": 1.955950992054192e-06,
+   "pc_mc": 2.1e-06,
+   "log10_diff": 0.031
+  },
+  {
+   "source": "live screen",
+   "pair": "CARTOSAT 3 / OBJECT B",
+   "pc": 3.815543703246018e-05,
+   "pc_mc": 4.0444770376723955e-05,
+   "log10_diff": 0.025
+  },
+  {
+   "source": "deceptive-miss-cartosat3",
+   "pair": "CARTOSAT 3 / ORBASTRO-JEN1",
+   "pc": 6.978760985655279e-06,
+   "pc_mc": 8.025575205187787e-06,
+   "log10_diff": 0.061
+  },
+  {
+   "source": "deceptive-miss-cartosat3",
+   "pair": "CARTOSAT 3 / GEN1A-2",
+   "pc": 7.374162670950028e-06,
+   "pc_mc": 6.563005107124098e-06,
+   "log10_diff": 0.051
+  },
+  {
+   "source": "deceptive-miss-cartosat3",
+   "pair": "CARTOSAT 3 / SYNTHETIC DEBRIS (DEMO)",
+   "pc": 6.114573008698131e-06,
+   "pc_mc": 5.9311360858818725e-06,
+   "log10_diff": 0.013
+  },
+  {
+   "source": "deceptive-miss-cartosat3",
+   "pair": "CARTOSAT 3 / CZ-4C DEB",
+   "pc": 2.3294172051546485e-06,
+   "pc_mc": 2.2e-06,
+   "log10_diff": 0.025
+  },
+  {
+   "source": "deceptive-miss-cartosat3",
+   "pair": "CARTOSAT 3 / OBJECT D",
+   "pc": 1.026483911990265e-06,
+   "pc_mc": 1.5e-06,
+   "log10_diff": 0.165
+  },
+  {
+   "source": "deceptive-miss-cartosat3",
+   "pair": "CARTOSAT 3 / CELTEE 1",
+   "pc": 1.8453932486072813e-06,
+   "pc_mc": 1.65e-06,
+   "log10_diff": 0.049
+  },
+  {
+   "source": "deceptive-miss-cartosat3",
+   "pair": "CARTOSAT 3 / CELTEE 1",
+   "pc": 1.8250761407439727e-06,
+   "pc_mc": 2.15e-06,
+   "log10_diff": 0.071
+  },
+  {
+   "source": "deceptive-miss-cartosat3",
+   "pair": "CARTOSAT 3 / OBJECT B",
+   "pc": 1.6501813793515172e-06,
+   "pc_mc": 2.25e-06,
+   "log10_diff": 0.135
+  },
+  {
+   "source": "iridium-cosmos-2009-t12h",
+   "pair": "IRIDIUM 33 / COSMOS 2251",
+   "pc": 2.4935758899464367e-06,
+   "pc_mc": 2.6e-06,
+   "log10_diff": 0.018
+  },
+  {
+   "source": "iridium-cosmos-2009-t1d",
+   "pair": "IRIDIUM 33 / COSMOS 2251",
+   "pc": 0.00012392227431888176,
+   "pc_mc": 0.00013631457438252595,
+   "log10_diff": 0.041
+  },
+  {
+   "source": "iridium-cosmos-2009-t2d",
+   "pair": "IRIDIUM 33 / COSMOS 2251",
+   "pc": 4.488396967162644e-05,
+   "pc_mc": 4.802586754016892e-05,
+   "log10_diff": 0.029
+  },
+  {
+   "source": "iridium-cosmos-2009",
+   "pair": "IRIDIUM 33 / COSMOS 2251",
+   "pc": 0.000659295462745873,
+   "pc_mc": 0.0008438985475714842,
+   "log10_diff": 0.107
+  },
+  {
+   "source": "synthetic-threat-cartosat3",
+   "pair": "CARTOSAT 3 / SYNTHETIC DEBRIS (DEMO)",
+   "pc": 0.000593454928712555,
+   "pc_mc": 0.0006587380714997863,
+   "log10_diff": 0.045
+  },
+  {
+   "source": "synthetic-threat-cartosat3",
+   "pair": "CARTOSAT 3 / CZ-4C DEB",
+   "pc": 1.2901265691456079e-05,
+   "pc_mc": 1.4320405791275312e-05,
+   "log10_diff": 0.045
+  },
+  {
+   "source": "synthetic-threat-cartosat3",
+   "pair": "CARTOSAT 3 / OBJECT D",
+   "pc": 2.825552742366858e-05,
+   "pc_mc": 2.684275514038761e-05,
+   "log10_diff": 0.022
+  },
+  {
+   "source": "synthetic-threat-cartosat3",
+   "pair": "CARTOSAT 3 / NUSAT-64 (GLADYS WEST)",
+   "pc": 1.955950992054192e-06,
+   "pc_mc": 2.1e-06,
+   "log10_diff": 0.031
+  },
+  {
+   "source": "synthetic-threat-cartosat3",
+   "pair": "CARTOSAT 3 / OBJECT B",
+   "pc": 3.815543703246018e-05,
+   "pc_mc": 4.0444770376723955e-05,
+   "log10_diff": 0.025
+  }
+ ],
+ "cara": "13 passed, 26 deselected in 2.30s"
+}

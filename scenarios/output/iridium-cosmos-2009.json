@@ -8,7 +8,7 @@
  },
  "conjunctions": {
   "source": "scenario",
-  "generated_at": "2026-12-15T13:45:13.000Z",
+  "generated_at": "2026-12-15T13:57:06.000Z",
   "notes": "Screened 1 of 2 objects (altitude-band prefilter \u00b150 km) over 3.25 days at 60 s in 0.0 s. Pc: Foster 2D, hard-body radius 20 m, position uncertainty from TLE age, calibrated (calibration.json); Monte Carlo (100 / Pc samples, 100,000 to 20,000,000) when Pc >= 1e-06.",
   "asset": {
    "norad_id": 24946,
@@ -63,8 +63,8 @@
  "maneuvers": {
   "24946-22675-20090210T165559Z": {
    "source": "scenario",
-   "generated_at": "2026-12-15T13:45:15.000Z",
-   "notes": "Searched 111 burn times \u00d7 6 directions \u00d7 25 \u0394v values (1332 linear evaluations); verified 1 with the non-linear delta method (rejected: none). Linear vs non-linear Pc_after for the chosen burn: 6.863e-07 vs 6.866e-07. Re-screened 1 nearby objects; largest displacement 3.3 km (re-screen valid to 295 km). delta_v_ms is signed along the direction (+ prograde / outward / orbit-normal). The re-screen and trajectory_after include the return burn. Planned in 1.9 s.",
+   "generated_at": "2026-12-15T13:57:09.000Z",
+   "notes": "Searched 111 burn times \u00d7 6 directions \u00d7 25 \u0394v values (1332 linear evaluations); verified 1 with the non-linear delta method (rejected: none). Linear vs non-linear Pc_after for the chosen burn: 6.863e-07 vs 6.866e-07. Re-screened 1 nearby objects; largest displacement 3.3 km (re-screen valid to 295 km). delta_v_ms is signed along the direction (+ prograde / outward / orbit-normal). The re-screen and trajectory_after include the return burn. Planned in 2.7 s.",
    "conjunction_id": "24946-22675-20090210T165559Z",
    "pc_before": 0.000659295462745873,
    "pc_target": 1e-06,
