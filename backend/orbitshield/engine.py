@@ -1,6 +1,6 @@
 """Public engine facade (PROJECT_CONTEXT.md Section 8.4).
 
-This is the ONLY module teammate's code (scenarios/, benchmarks/) may import.
+This is the ONLY module the code in scenarios/ and benchmarks/ may import.
 Signatures are part of the contract; change them only through Section 8.5.
 """
 

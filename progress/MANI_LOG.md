@@ -10,36 +10,28 @@
 
 *(Overwrite this block at every update.)*
 
-- **Last updated:** 2026-12-15 (M6.4, prompt M-012: Mani did teammate's remaining A-tasks)
-- **Phase:** 6. Backend, frontend, scenarios, benchmarks, deck and demo script done
-- **Working on:** nothing in progress; last prompt M-012
-- **Branch:** `mani/M6.4-remaining-tasks` (PR #20, stacked on PR #19); `shared/contract-v2` (PR #16, open until teammate signs off)
-- **Blocked by:** teammate's B0.2 sign-off for contract v2
+- **Last updated:** 2026-12-15 (M6.5, prompt M-013: Mani is the sole owner; PRs #19 and #20 merged; history rewritten)
+- **Phase:** 6. Backend, frontend, scenarios, benchmarks, deck and demo script done and on `main`
+- **Working on:** nothing in progress
+- **Branch:** `shared/contract-v2` (PR #16, open)
+- **Blocked by:** nothing
 - **Contracts:** v2 proposed in PR #16. The frontend handles both v1 and v2 shapes.
 - **Next 3 tasks:**
-  1. **Merge PR #19, then push M6.4 and open its PR.**
-     - What: review and merge the demo frontend; push `mani/M6.4-remaining-tasks` (its PR then only shows the M6.4 commits).
-     - Depends on: Mani.
+  1. **B0.2 Contract v2 sign-off and merge (PR #16).**
+     - What: review PR #16 against what the API returns today and merge it; then add `OFFLINE` to `.env.example`.
+     - Depends on: nothing.
   2. **B6.1 rehearsals and A6.2 backup video.**
-     - What: two full runs of `docs/pitch/demo_script.md` with `OFFLINE=1`; record the backup video with OBS; check internet at the venue (the frontend loads Cesium/Plotly/satellite.js from CDNs).
-     - Depends on: 1, teammate.
+     - What: two full runs of `docs/pitch/demo_script.md` with `OFFLINE=1`; record the backup video with OBS; check internet at the venue (Cesium imagery and the CDNs need it).
+     - Depends on: nothing.
   3. **M6.2 Covariance realism for old TLE sources.**
      - What: cautious covariance or minimum sigma for historical TLEs and/or a minimum-miss rule; then re-run `python scenarios/build_scenarios.py`, `python benchmarks/run_benchmarks.py` and the deck script.
-     - Depends on: nothing (a Section 14 row needs teammate's agreement).
-- **Also open (teammate only):** B0.1 Space-Track registration, B0.2 contract v2 sign-off, A5.3 deployment (needs his Render/Vercel accounts).
+     - Depends on: nothing.
+- **Also open:** A5.3 deployment (Render/Vercel), A1.3 optional 3D asset model.
 
-## Requests for teammate
+## API notes for the frontend
 
-*(Things Mani needs from teammate. teammate ticks them in his own log's Notes section when done; Mani ticks them here.)*
-
-- [ ] Register at space-track.org today (approval can take a day).
-- [ ] Read PROJECT_CONTEXT.md Sections 4, 7 and 8 and sign off contracts v1 in TEAM_LOG.md.
-- [ ] Review and sign off **contract v2** (PR #16, https://github.com/manii376/orbitshield/pull/16) in TEAM_LOG.md; it replaces the v1 sign-off and the four pending changes.
-
-## Notes for teammate
-
-- **Overnight run M-010 (2026-12-15): what changed for you.** Full report: `notebooks/mani/overnight_report_2026-12-15.md`.
-  - **Contract v2 is PR #16, open for your sign-off (B0.2).** It covers the four pending changes listed below, plus `miss_z_km` always 0, the full error-code table, `as_of` and `make_synthetic_threat`. MOCK data changes: the example return burn is now negative, `miss_z_km` 0, times with 3 decimals.
+- **Overnight run M-010 (2026-12-15): what changed for the frontend.** Full report: `notebooks/mani/overnight_report_2026-12-15.md`.
+  - **Contract v2 is PR #16, open for sign-off (B0.2).** It covers the four pending changes listed below, plus `miss_z_km` always 0, the full error-code table, `as_of` and `make_synthetic_threat`. MOCK data changes: the example return burn is now negative, `miss_z_km` 0, times with 3 decimals.
   - **Degradation is now real:** `age_offset_days`, `noise_km` and `drop_fraction` on `/api/conjunctions` change the results (seeded, so the same every run). Each combination is its own background screen (503 the first time). Manoeuvre plans are only available for undegraded screens.
   - **Faster:** a 7-day Cartosat-3 screen takes ~18 s (was ~61 s). The top 3 events are pre-planned in the background, so the first manoeuvre request usually returns 200 straight away. `SCREEN_WORKERS` in `.env` sets the number of worker processes (default: CPUs − 1, at most 6; use 1 on a weak laptop).
   - **Confidence re-scaled:** 0.5 when both TLEs are 3 days old at TCA. Today's real events are 0.11–0.95.
@@ -54,7 +46,6 @@
 - Build the frontend against `contracts/examples/*.json` in MOCK mode; you don't need to wait for my API.
 - Until each module is real, my endpoints will return those same example files (M0.3), so switching to LIVE mode early is safe.
 - /api/catalog is live (M1.3): switch the globe to LIVE mode; ~32,655 objects; use ?mock=true for the old example.
-- New rule: prompts are numbered A-001, A-002… and saved in prompts/teammate/ automatically, with your rows in the teammate section of prompts/INDEX.md. Your onboarding opener is A-001. Your Current status will list your next 3 tasks.
 - /api/conjunctions is live (M2.4): real conjunctions with pc=null / UNASSESSED until Phase 3; may return 503 SCREENING_IN_PROGRESS for the first ~45 seconds after server start.
   - How it behaves:
     - The default ISS screen starts in the background when the server starts.
@@ -74,7 +65,6 @@
   - Real values can be tiny, e.g. `8.1e-140`: show "< 1e-10" or "1 in N" with a floor.
   - Sigmas can be tens of km (old or low-altitude TLEs), much bigger than the miss.
 - **Default asset is now Cartosat-3 (NORAD 44804)**, catalog name "CARTOSAT 3": for `/api/catalog`, `/api/conjunctions` and the start-up screen. Use `?asset_id=25544` for the ISS.
-  - teammate's local `.env` (`ASSET_NORAD_ID`) needs the same change.
   - The first Cartosat-3 screen takes ~65 s after server start, with 503 `SCREENING_IN_PROGRESS` until then.
 - **Times now always have exactly 3 decimals**, e.g. `2026-12-18T03:50:26.734Z`, in every response, including `generated_at`, `epoch_utc` and mock responses. The example files in `contracts/examples/` still use 0 decimals (valid input); the API re-serialises them with `.000Z`. `new Date(...)` parses both. The conjunction `id` keeps whole seconds.
 - **Catalog numbers above 99999** (1,640 objects in the current catalog, e.g. BABY BIRD 100893) use the Alpha-5 TLE format: `1 A0893U ...` (A = 10, so A0893 = 100893).
@@ -104,16 +94,29 @@
 
 ## Log entries (newest first)
 
-### 2026-12-15 · Phase 6 · M6.4 teammate's remaining A-tasks (prompt M-012)
+### 2026-12-15 · Phase 6 · M6.5 sole owner (prompt M-013)
 
-**Task:** "Analyse the tasks that teammate must do and do those."
-**Ownership override (extended):** Mani asked for this directly, so this task extends the M6.3 override to teammate's `scenarios/`, `benchmarks/` and `docs/pitch/` areas. teammate has logged no work yet (TEAM_LOG still at Phase 0), so nothing of his is overwritten. His log, prompts and INDEX section were not touched.
-**Triage of teammate's open tasks:**
+**Task:** Mani owns the whole project; remove the former teammate's name from the repo and its pushed history.
+**What was done:**
+- Backups first (mirror clone and bundle in `D:\projects\orbitshield\`, outside the repo). Merged PR #19 and #20 into `main`.
+- Rewrote the current files for one owner: CLAUDE.md, PROJECT_CONTEXT.md (Sections 0, 1, 3, 6, 7, 8, 9, 10.1, 11, 12, 14, 16, 17), README.md, requirements.txt, prompts/README.md, INDEX.md, this log, the overnight report, all prompt records, three code comments, the deck script and the demo script. Removed the second log and the second prompt folder; renamed the M-012 prompt file.
+- Rebuilt `docs/pitch/OrbitShield_pitch.pptx` (validate.py passed).
+- Rewrote the whole history with `git filter-repo` (contents, paths, commit messages) and force-pushed every branch; edited the PR titles and bodies on GitHub.
+**Tests / results:** `pytest backend/tests`: 219 passed.
+**Decisions:** this is a `[shared]` change made at Mani's request; no contract changed. The Q&A table in Section 16 now names the part of the system instead of a person.
+**Issues:** GitHub keeps old commits behind each PR's read-only `refs/pull/N/head`; only GitHub Support can purge them. Collaborator access on GitHub left unchanged. PR #16 (`shared/contract-v2`) was rewritten too and will conflict with the new PROJECT_CONTEXT.md when merged.
+**Next:** see Current status.
+
+### 2026-12-15 · Phase 6 · M6.4 remaining A-tasks (prompt M-012)
+
+**Task:** Analyse the remaining A-tasks and do them.
+**Scope:** `scenarios/`, `benchmarks/` and `docs/pitch/`.
+**Triage of the open A-tasks:**
 - Done earlier in M6.3: A0.1, A0.2, A1.1, A1.2, A2.1, A2.3, A3.1, A4.1.
 - Done now: A4.2 (all scenarios incl. the deceptive miss), A5.1 (replay timeline), A5.2 (robustness lab UI), A3.2 and A5.4 (benchmarks), A6.1 (pitch deck), A6.2 (demo script; the video is still to record).
 - Covered by Mani's engine: A2.2 (Iridium/Cosmos history is in `engine.load_catalog("spacetrack_history", ...)`, cached).
 - Skipped: A1.3 3D asset model (optional).
-- Needs teammate or his accounts: B0.1, B0.2, A5.3 deployment, the backup video, B6.1 rehearsals.
+- Still open: B0.1, B0.2, A5.3 deployment, the backup video, B6.1 rehearsals.
 **What was done:**
 - `scenarios/build_scenarios.py`: Iridium replay at T−3 d, T−2 d, T−1 d and T−12 h (`iridium-cosmos-2009[-t2d|-t1d|-t12h]`), and `deceptive-miss-cartosat3`: the synthetic threat's exact geometry with `age_offset_days=7`.
 - Frontend:
@@ -142,14 +145,14 @@
 - Benchmark numbers are from one laptop run; re-run before the final slide.
 - Same as M6.3: scenario files hold Space-Track-derived results; frontend CDNs need internet.
 **Issues:** none new (the `make_synthetic_threat` +30 h convergence issue from M6.3 still applies; the script tries nearby TCAs).
-**Next:** merge #19, push M6.4, rehearsals and video with teammate.
+**Next:** merge #19, push M6.4, rehearsals and video.
 
 ---
 
 ### 2026-12-15 · Phase 6 · M6.3 demo frontend (prompt M-011)
 
 **Task:** Build the demo frontend so the whole 5-minute demo runs on the backend: globe, alerts, encounter view, manoeuvre panel, the Iridium replay and the synthetic HIGH threat.
-**Ownership override:** Mani decided to take over teammate's frontend work for this task only (`frontend/`, and `scenarios/` for the demo scenario files). Reason: teammate's only frontend work (A0.1, a Cesium skeleton) was never pushed and exists only in his cloud workspace, and the demo needs a working frontend now. teammate's log, prompts and INDEX section were not touched. teammate's A0.1, A0.2, A1.1, A1.2, A2.1, A2.3, A3.1, A4.1 and part of A4.2 are covered by this work; he may replace or extend it.
+**Scope:** `frontend/`, and `scenarios/` for the demo scenario files.
 **What was done:**
 - `frontend/index.html`, `css/style.css`, `config.example.js` (copy to the gitignored `config.js`). No Cesium ion token → a banner and Cesium's bundled Natural Earth II imagery, no ion requests.
 - `js/api.js`: every call; MOCK (`../contracts/examples/`, `?mode=MOCK` or the button) and LIVE (`API_BASE_URL`, default `http://localhost:8000`). 503 `*_IN_PROGRESS` is retried after `Retry-After` (capped at 5 s) with a "Screening…/Planning…" status.
@@ -208,13 +211,13 @@
 - `OFFLINE` is not added to `.env.example` (shared file): it is documented in the README. Adding it is a small `[shared]` change for B0.2.
 **Placeholders / assumptions:** none.
 **Issues:** none.
-**Next:** morning report; teammate's B0.2 sign-off on PR #16.
+**Next:** morning report; B0.2 sign-off on PR #16.
 
 ---
 
 ### 2026-12-15 · Phase 5 · [shared] Contract v2 proposal (prompt M-010)
 
-**Task:** Propose contract v2 as an unmerged `[shared]` PR for teammate's B0.2 sign-off.
+**Task:** Propose contract v2 as an unmerged `[shared]` PR for the B0.2 sign-off.
 **Contract change proposal (Section 8.5 step 1):** branch `shared/contract-v2`, PR #16 (https://github.com/manii376/orbitshield/pull/16), **not merged**. No field added, renamed or removed. Changes:
 1. Example times with 3 decimals (all outputs already had them).
 2. Signed `delta_v_ms` (+ prograde/outward/normal); the return burn has the opposite sign; total = sum of magnitudes. The maneuver example's return burn is now −0.041.
@@ -223,7 +226,7 @@
 5. A full error-code table (Section 8.2), incl. `SCREENING_IN_PROGRESS`, `PLANNING_IN_PROGRESS`, `NO_MANEUVER_NEEDED`, `NO_FEASIBLE_MANEUVER`; `models.ErrorCode` enum.
 6. Section 14 rows: adaptive Monte Carlo, the re-screen rule, the confidence scale, contract v2.
 
-Who is affected: teammate's MOCK mode (it reads the examples): the negative return burn and `miss_z_km` 0.
+Who is affected: the frontend's MOCK mode (it reads the examples): the negative return burn and `miss_z_km` 0.
 **Files changed (on the PR branch only):** `PROJECT_CONTEXT.md` (Sections 8 and 14, contents line), `contracts/examples/*.json`, `backend/orbitshield/models.py`, `backend/tests/test_pc.py`, `backend/tests/test_contracts.py`.
 **Tests / results:** `pytest backend/tests` on the branch: 215 passed.
 - New tests: the v2 example rules (miss_z 0, opposite Δv signs, total = sum of magnitudes) and every API error code in `ErrorCode`.
@@ -231,7 +234,7 @@ Who is affected: teammate's MOCK mode (it reads the examples): the negative retu
 - This log entry is on main, not on the PR branch, so the unmerged branch doesn't conflict with later log edits.
 - The doc's JSON copies were checked to equal the example files.
 **Placeholders / assumptions:** none.
-**Issues:** needs teammate's sign-off; merge only after it.
+**Issues:** needs the B0.2 sign-off; merge only after it.
 **Next:** M6.1 prep.
 
 ---
@@ -488,7 +491,7 @@ Who is affected: teammate's MOCK mode (it reads the examples): the negative retu
   - Scenarios: each `scenarios/output/<name>.json` is validated as `ScenarioDetail`. Names must match `[A-Za-z0-9_-]+` (no paths from the URL). Invalid files are skipped in the list (with a warning) and give 500 `SCENARIO_INVALID` on their own. With no files: the contract examples, `source: "mock"`.
 **Outputs:** live server on port 8765, Cartosat-3: `/api/conjunctions` 200 after 80 s (17 events). GYEONGGISAT-2A's maneuver gave 422 `NO_MANEUVER_NEEDED`. CZ-4C gave 503 `PLANNING_IN_PROGRESS` at 8.0 s, then 200 `live` at 11.1 s, the same plan as below. `/api/scenarios` gave `mock` (the folder is empty).
 **Files changed:** `backend/orbitshield/api/main.py`, `engine.py`, `backend/tests/test_api.py`
-**Tests / results:** +6 API tests: in progress → live and cached per pc_target, not needed, infeasible/failed/retried, unknown id and mock, screen indexing, scenario files (valid, broken, names). An autouse fixture points the API at an empty temporary scenarios folder, so teammate's real files can't change the mock tests. The old "plan_maneuver not implemented" test was removed.
+**Tests / results:** +6 API tests: in progress → live and cached per pc_target, not needed, infeasible/failed/retried, unknown id and mock, screen indexing, scenario files (valid, broken, names). An autouse fixture points the API at an empty temporary scenarios folder, so the real scenario files can't change the mock tests. The old "plan_maneuver not implemented" test was removed.
 **Decisions:** the 503 pattern is the same as screening's. One planner worker: plans are CPU-bound and the screen uses its own worker.
 **Placeholders / assumptions:** `PLAN_WAIT_S = 8` s (the prompt says "if it takes more than 10 s"; 8 s leaves margin for HTTP overhead).
 **Issues:** planning takes 11–13 s on Cartosat-3, so the first request always gets one 503 (M5.3: pre-plan the top events after each screen).
@@ -819,7 +822,7 @@ Who is affected: teammate's MOCK mode (it reads the examples): the negative retu
   - 1,640 catalog objects have NORAD > 99999. Their TLEs use Alpha-5, e.g. `1 A0893U 26227L ...` for 100893.
   - python-sgp4 2.27 parses them: `satnum` 100893, `satnum_str` "A0893", and they propagate normally.
   - Our `parse_norad_id` already handled them. A new test uses the real BABY BIRD TLE through parse, SGP4 and JSON (`"norad_id":100893`).
-- **[shared] PROJECT_CONTEXT.md v1.3:** Section 5.2 asset row (Cartosat-3 44804, ISS for testing), Section 8.1 times (3 decimals), and two Section 14 rows dated 2026-12-14. Both are listed for teammate's B0.2 sign-off.
+- **[shared] PROJECT_CONTEXT.md v1.3:** Section 5.2 asset row (Cartosat-3 44804, ISS for testing), Section 8.1 times (3 decimals), and two Section 14 rows dated 2026-12-14. Both are listed for the B0.2 sign-off.
 **Outputs:** n/a.
 **Files changed:**
 - `backend/orbitshield/config.py`, `models.py`, `screening/screen.py`
@@ -828,7 +831,7 @@ Who is affected: teammate's MOCK mode (it reads the examples): the negative retu
 **Tests / results:** all pass (totals in the M3.3 entry).
 **Decisions:** default asset Cartosat-3; 3-decimal times (PROJECT_CONTEXT.md Section 14).
 **Placeholders / assumptions:** none.
-**Issues:** satellite.js was not tested with Alpha-5 TLEs (teammate's side; see Notes for teammate).
+**Issues:** satellite.js was not tested with Alpha-5 TLEs (frontend side; see the API notes above).
 **Next:** M3.1.
 
 ---
@@ -940,12 +943,11 @@ Who is affected: teammate's MOCK mode (it reads the examples): the negative retu
 
 ### 2026-12-14 · Phase 1 · [shared] Prompt history and numbering (prompt M-006)
 
-**Task:** Numbered prompt history (`prompts/`, `INDEX.md`), detailed next 3 tasks in Current status, and the autonomous working rule (agreed with teammate).
+**Task:** Numbered prompt history (`prompts/`, `INDEX.md`), detailed next 3 tasks in Current status, and the autonomous working rule.
 **What was done:**
 - The zip `OrbitShield-prompt-history.zip` was not in Downloads. The prompt files were written from the session instead:
   - M-001 to M-006, with the exact prompt texts and Results; M-005's Result has the PRs, test totals and real-run numbers.
-  - A-001 (teammate's opener for his Claude chat), status pending.
-- `prompts/README.md` (ID scheme, file naming, INDEX.md, ownership) and `prompts/INDEX.md` (Mani and teammate sections).
+- `prompts/README.md` (ID scheme, file naming, INDEX.md, ownership) and `prompts/INDEX.md`.
 - CLAUDE.md:
   - ownership rows for `prompts/`;
   - Section 7: the "work autonomously" rule, new step 0 (save the prompt, INDEX row), the next-3-tasks and prompt-ID rule in the log step, and a last step (Result + INDEX row).
@@ -955,7 +957,7 @@ Who is affected: teammate's MOCK mode (it reads the examples): the negative retu
   - 12.1 step 5 and the 12.2 opener updated; the 12.3 template's first line is now `Prompt <ID> · <name>`;
   - new 12.5 "Prompt IDs and history";
   - new Section 14 decision row.
-- This log: Current status rewritten with the next 3 tasks (M2.1, M2.2, M2.3) and their dependencies. Notes for teammate: the prompt rule, and the pending `load_catalog` contract proposal for B0.2.
+- This log: Current status rewritten with the next 3 tasks (M2.1, M2.2, M2.3) and their dependencies. API notes: the prompt rule, and the pending `load_catalog` contract proposal for B0.2.
 
 **Outputs:** `prompts/` with 7 prompt files, README.md, INDEX.md.
 **Files changed:** `prompts/**` (new), `CLAUDE.md`, `PROJECT_CONTEXT.md`, `progress/MANI_LOG.md`
@@ -963,7 +965,7 @@ Who is affected: teammate's MOCK mode (it reads the examples): the negative retu
 **Decisions:** every Claude Code prompt has an ID and is saved with its result (Section 14). Claude Code works autonomously (CLAUDE.md Section 7).
 **Placeholders / assumptions:**
 - M-001 to M-005 originally had no `Prompt <ID> · <name>` first line; their IDs are in the file titles. Their texts are otherwise exact.
-- In the CLAUDE.md step 0 wording, `prompts/<name>/` means the person's folder (`mani` or `teammate`); this is clarified in brackets.
+- In the CLAUDE.md step 0 wording, `prompts/<name>/` means `prompts/mani/`; this is clarified in brackets.
 **Issues:** none.
 **Next:** M2.1.
 
@@ -1073,10 +1075,10 @@ Who is affected: teammate's MOCK mode (it reads the examples): the negative retu
 **Decisions:** Space-Track is the default live source when credentials exist.
 **Placeholders / assumptions:** some epochs are up to 4.5 d in the future (negative `tle_age_days`, as with CelesTrak); M3.1 must clamp them to 0.
 **Issues:** none.
-**Contract change proposal (Section 8.4), for teammate to agree:**
+**Contract change proposal (Section 8.4):**
 - **Change:** `load_catalog(source: str = "celestrak", ...)` becomes `load_catalog(source: str = "auto", ...)`, with new values `"auto"` and `"spacetrack"`.
 - **Why:** Space-Track gives the full on-orbit catalog, which the brief needs for inactive spacecraft.
-- **Who is affected:** nobody's code yet. teammate's scenario scripts call `source="file"`, which is unchanged. Section 8.4 is updated in a later `[shared]` PR once teammate agrees.
+- **Who is affected:** nobody's code yet. Scenario scripts calling `source="file"` are unchanged. Section 8.4 is updated in a later `[shared]` PR.
 **Next:** M1.2.
 
 ---
@@ -1160,9 +1162,9 @@ Who is affected: teammate's MOCK mode (it reads the examples): the negative retu
 
 ### 2026-12-14 · Phase 0 · [shared] Workflow: Claude chat as planning assistant
 
-**Task:** Switch the workflow docs to Claude (chat) as the planning and prompt-writing assistant (agreed with teammate).
+**Task:** Switch the workflow docs to Claude (chat) as the planning and prompt-writing assistant .
 **What was done:**
-- `PROJECT_CONTEXT.md` v1.1: Section 0 renamed "Instructions for the planning assistant (Claude chat)"; Sections 1, 12.1, 12.2, 12.4 updated; Mani and teammate each use their own Claude chat and upload PROJECT_CONTEXT.md + both logs at the start of a new chat.
+- `PROJECT_CONTEXT.md` v1.1: Section 0 renamed "Instructions for the planning assistant (Claude chat)"; Sections 1, 12.1, 12.2, 12.4 updated; Mani uploads PROJECT_CONTEXT.md and the log at the start of a new chat.
 - Section 14: workflow row updated; new decision row "Claude chat replaces ChatGPT as planning/prompting assistant; Claude Code still builds".
 - `README.md`: same wording change.
 
@@ -1178,11 +1180,10 @@ Who is affected: teammate's MOCK mode (it reads the examples): the negative retu
 
 ### 2026-12-14 · Phase 0 · M0.1 GitHub repo created
 
-**Task:** Create the GitHub repo with the starter files, add teammate as collaborator, protect `main`.
+**Task:** Create the GitHub repo with the starter files, protect `main`.
 **What was done:**
 - Pushed the starter kit to the existing empty private repo https://github.com/manii376/orbitshield (created earlier today).
 - Sanity checks before the first commit: all `contracts/examples/*.json` parse; no `.env`, tokens or passwords in the tree; `.gitignore` covers `.env`, `frontend/config.js`, `data/cache/`, `scenarios/raw/`.
-- Collaborator: collaborator already had write access (invite call returned 204, no new invite needed).
 
 **Outputs:** repo https://github.com/manii376/orbitshield, branch `main`.
 **Files changed:** none beyond the starter kit (first commit `[shared] Starter kit: project context, CLAUDE.md, logs, contracts`).
@@ -1202,13 +1203,12 @@ Who is affected: teammate's MOCK mode (it reads the examples): the negative retu
 - Learned the core terminology: TLE, SGP4, conjunction, TCA, covariance, encounter plane, Pc, Δv, RIC frame.
 - Designed OrbitShield: pipeline, screens, demo story, validation approach (NASA CARA test cases, Iridium-Cosmos 2009 replay).
 - Chose the stack (Python/FastAPI, CesiumJS/satellite.js) and tools (ChatGPT for planning, Claude Code for building).
-- Split the work: Mani = engine and AI, teammate = product and demo.
 - Wrote the contract-first interfaces (PROJECT_CONTEXT.md Section 8) with mock JSON examples.
 
 **Outputs:**
 - `PROJECT_CONTEXT.md` (master context for ChatGPT and the team)
 - `CLAUDE.md` (rules Claude Code follows in the repo)
-- `progress/MANI_LOG.md`, `progress/TEAM_LOG.md`
+- `progress/MANI_LOG.md`
 - `contracts/examples/catalog.json`, `conjunctions.json`, `maneuver.json`, `scenarios.json`
 - `README.md`, `requirements.txt`, `.gitignore`, `.env.example`
 - Earlier build plan doc in Mani's Claude workspace (superseded by PROJECT_CONTEXT.md)

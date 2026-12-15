@@ -70,7 +70,7 @@ pres.addSection({ title: "Opening" });
 let s = pres.addSlide({ masterName: "TITLE", sectionTitle: "Opening" });
 s.addText("OrbitShield", { placeholder: "title" });
 s.addText([{ text: "Predict the collision. Price the dodge.", options: { bold: true, color: C.accent1, breakLine: true } },
-  { text: "Space debris collision prediction and avoidance for one protected satellite · Mani & teammate" }],
+  { text: "Space debris collision prediction and avoidance for one protected satellite · Mani" }],
 { placeholder: "body" });
 s.addShape(pres.shapes.OVAL, { x: 10.3, y: 0.6, w: 2.2, h: 2.2, fill: { type: "none" }, line: { color: C.accent2, width: 2 },
   objectName: "orbit ring" });
@@ -223,13 +223,13 @@ box(6.8, "Next", [
   "Cautious covariance for old or unvalidated sources, and a minimum-miss rule in the planner.",
   "Fleet mode for ISRO's constellations; a deployed link for operators.",
 ], C.accent3, "next");
-s.addNotes("teammate answers: limitations and what we would build next.");
+s.addNotes("Be open about the limits; they are what we would build next.");
 
 // 9. Close
 s = pres.addSlide({ masterName: "TITLE", sectionTitle: "Close" });
 s.addText("OrbitShield", { placeholder: "title" });
 s.addText([{ text: "Find the threat days ahead. Know how sure we are. Dodge for centimetres per second.", options: { color: C.accent1, bold: true, breakLine: true } },
-  { text: "Mani (engine) · teammate (product and demo) · Thank you" }], { placeholder: "body" });
+  { text: "Built by Mani · Thank you" }], { placeholder: "body" });
 s.addNotes("Close and invite questions. Judge Q&A owners are in PROJECT_CONTEXT.md Section 16.");
 
 const OUT = path.join(__dirname, "OrbitShield_pitch.pptx");

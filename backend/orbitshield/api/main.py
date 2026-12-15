@@ -1,7 +1,7 @@
 """FastAPI app: the REST endpoints of PROJECT_CONTEXT.md Section 8.2.
 
 Live: /api/catalog (M1.3), /api/conjunctions (M2.4, assessed with Pc since M3.3), the manoeuvre plan (M4.4).
-Scenarios are read from scenarios/output/ (teammate's A4.2), falling back to contracts/examples/ (source "mock")
+Scenarios are read from scenarios/output/ (built by scenarios/build_scenarios.py), falling back to contracts/examples/ (source "mock")
 while that folder has none. Every live endpoint keeps ?mock=true.
 """
 

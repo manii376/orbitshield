@@ -20,7 +20,7 @@ def example(name):
 
 @pytest.fixture(autouse=True)
 def no_scenario_files(tmp_path, monkeypatch):
-    """Tests see an empty scenarios/output/ unless they write files there (teammate's real files don't leak in)."""
+    """Tests see an empty scenarios/output/ unless they write files there (the real demo files don't leak in)."""
     from orbitshield.api import main as api_main
     monkeypatch.setattr(api_main, "SCENARIOS_DIR", tmp_path / "scenarios_output")
     return api_main.SCENARIOS_DIR

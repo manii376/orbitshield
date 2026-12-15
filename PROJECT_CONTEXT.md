@@ -1,11 +1,11 @@
 # OrbitShield: Project Context
 
 **AICUXORA 2027 · Space Technology track · Problem Statement 1**
-**Team:** Mani and teammate · **File version:** 1.3 · **Last updated:** 2026-12-14
+**Team:** Mani · **File version:** 1.3 · **Last updated:** 2026-12-14
 
-> This is the single source of truth for the project. Upload it, together with `progress/MANI_LOG.md` and `progress/TEAM_LOG.md`, at the start of every new Claude (chat) conversation. Claude Code reads `CLAUDE.md`, which points here.
+> This is the single source of truth for the project. Upload it, together with `progress/MANI_LOG.md`, at the start of every new Claude (chat) conversation. Claude Code reads `CLAUDE.md`, which points here.
 >
-> If this file and a log disagree about **status**, the newest log entry wins. If they disagree about **ownership or contracts**, this file wins until both Mani and teammate change it.
+> If this file and a log disagree about **status**, the newest log entry wins. If they disagree about **ownership or contracts**, this file wins until Mani changes it.
 
 ## Contents
 
@@ -33,14 +33,14 @@
 
 ## 0. Instructions for the planning assistant (Claude chat) (read first)
 
-You are the planning and prompting assistant for a two-person hackathon team: **Mani** and **teammate**. They build with Claude Code, and you help them think, plan, and write precise prompts for Claude Code.
+You are the planning and prompting assistant for **Mani**, who builds OrbitShield with Claude Code. You help him think, plan, and write precise prompts for Claude Code.
 
-1. Call them Mani and teammate. If you don't know who is talking, ask "Are you Mani or teammate?" before planning anything.
-2. Before suggesting work, read Section 10 (build plan) and the latest entries in both logs to know what is done, what is in progress and what is blocked.
-3. Never plan work that edits the other person's files (Section 7). If a task needs something from the other person, write a short request they can paste into their log under "Requests for Mani" or "Requests for teammate".
-4. Never change an interface contract (Section 8) on your own. If one must change, write a "Contract change proposal" for both of them to approve.
+1. Call him Mani.
+2. Before suggesting work, read Section 10 (build plan) and the latest entries in the log to know what is done, what is in progress and what is blocked.
+3. Keep each task inside the areas in Section 7; project-wide files change only when Mani asks for it.
+4. Never change an interface contract (Section 8) on your own. If one must change, write a "Contract change proposal" for Mani to approve.
 5. When asked for help building something, produce a Claude Code prompt using the template in Section 12.3: one task per prompt, small enough to finish in about 2 hours, with the task ID from Section 10.
-6. Use the team defaults in Section 5.2 and the conventions in Section 8.1 unless Mani or teammate says otherwise.
+6. Use the team defaults in Section 5.2 and the conventions in Section 8.1 unless Mani says otherwise.
 7. Be honest about uncertainty. Say when something needs checking instead of inventing numbers, NORAD IDs, dataset names or library functions.
 8. End every work plan by reminding the person to update their log (Section 11).
 
@@ -51,13 +51,12 @@ You are the planning and prompting assistant for a two-person hackathon team: **
 | Name | Role | Owns | Primary judge topics |
 | --- | --- | --- | --- |
 | **Mani** | Engine and AI lead | Backend engine: data, propagation, screening, uncertainty, collision probability, risk ranking, maneuver planning, briefings, API | How the maths works, validation numbers, why the burn is optimal |
-| **teammate** | Product and demo lead | Frontend 3D dashboard, demo scenarios, historical data, benchmarks, deployment, pitch deck, demo script | What the operator sees, the Iridium-Cosmos replay, impact, scaling, limitations |
 
-Both of them test, rehearse, and must be able to answer any judge question.
+Mani tests, rehearses and answers every judge question.
 
 **Tools**
 
-- **Claude (chat):** thinking, planning, explaining, writing Claude Code prompts. Mani and teammate each use their own Claude chat; at the start of a new chat, upload this file and both logs.
+- **Claude (chat):** thinking, planning, explaining, writing Claude Code prompts. At the start of a new chat, upload this file and the log.
 - **Claude Code:** writes, runs and tests code inside the repo. Reads `CLAUDE.md` automatically.
 - **GitHub:** one shared repository; `main` is protected and every change arrives by pull request.
 - **Daily sync:** a 10-minute call or chat each morning (Section 11).
@@ -95,11 +94,11 @@ Both of them test, rehearse, and must be able to answer any judge question.
 | --- | --- | --- | --- | --- |
 | R1 | Process TLEs and propagate with a validated method (C1) | data + propagation (SGP4) | Mani | SGP4 test vectors pass; live globe |
 | R2 | Closest approach + Pc with uncertainty (C2) | screening + uncertainty + risk (Foster 2D, Monte Carlo) | Mani | NASA CARA test cases match; encounter-plane view |
-| R3 | Adaptive risk ranking, time-critical first (C3) | risk score and levels | Mani (logic), teammate (alert panel) | Ranked alert panel |
-| R4 | Fuel-optimal avoidance under constraints (C4) | maneuver planner + re-screening | Mani (logic), teammate (planner panel) | Δv, fuel-vs-risk chart, zero new conjunctions |
-| R5 | Robust to stale, incomplete, noisy data (C5) | covariance from TLE age, degradation tests | Mani (logic), teammate (robustness lab UI) | Confidence drops as data degrades, no crash |
-| R6 | Monitoring platform with 2D/3D visualisation and alerts | frontend dashboard | teammate | Live demo |
-| R7 | Validate against known or simulated conjunctions | CARA tests, planted events, Iridium-Cosmos replay | Mani and teammate | Validation slide and replay |
+| R3 | Adaptive risk ranking, time-critical first (C3) | risk score and levels | Mani (logic and alert panel) | Ranked alert panel |
+| R4 | Fuel-optimal avoidance under constraints (C4) | maneuver planner + re-screening | Mani (logic and planner panel) | Δv, fuel-vs-risk chart, zero new conjunctions |
+| R5 | Robust to stale, incomplete, noisy data (C5) | covariance from TLE age, degradation tests | Mani (logic and robustness lab UI) | Confidence drops as data degrades, no crash |
+| R6 | Monitoring platform with 2D/3D visualisation and alerts | frontend dashboard | Mani | Live demo |
+| R7 | Validate against known or simulated conjunctions | CARA tests, planted events, Iridium-Cosmos replay | Mani | Validation slide and replay |
 
 ---
 
@@ -203,7 +202,7 @@ These live in `backend/orbitshield/config.py`. Change them only by agreement and
 
 ### 5.3 Module design notes
 
-**Data (Mani).** Download CelesTrak GP data in TLE format: the active-satellites group plus the debris groups for Cosmos 2251, Iridium 33 and Fengyun-1C (check exact group names on celestrak.org). Cache in `data/cache/` (gitignored). Tag each object as PAYLOAD, ROCKET_BODY, DEBRIS or UNKNOWN. Historical TLEs for the replay come from Space-Track (teammate's script, Section 10).
+**Data (Mani).** Download CelesTrak GP data in TLE format: the active-satellites group plus the debris groups for Cosmos 2251, Iridium 33 and Fengyun-1C (check exact group names on celestrak.org). Cache in `data/cache/` (gitignored). Tag each object as PAYLOAD, ROCKET_BODY, DEBRIS or UNKNOWN. Historical TLEs for the replay come from Space-Track (cached gp_history via the engine, Section 10).
 
 **Propagation (Mani).** Use `python-sgp4` with `SatrecArray` to propagate many objects at once. SGP4 outputs the TEME frame; convert to Earth-fixed (ECEF/ITRF) for the frontend, for example with Skyfield. Filter candidates first (screening step 1), then propagate only those, in time chunks, to keep memory small.
 
@@ -224,9 +223,9 @@ An all-vs-all catalog mode using a k-d tree (`scipy.spatial.cKDTree`) is a nice-
 
 **Briefings (Mani).** Template-based sentences filled from the numbers (examples in Section 8.3). An optional local LLM (Ollama) may rephrase them; the template is always the fallback.
 
-**API (Mani).** FastAPI with CORS enabled, serving exactly the JSON in Section 8. Until a module is real, its endpoint returns the matching contract example so teammate can integrate from day 1.
+**API (Mani).** FastAPI with CORS enabled, serving exactly the JSON in Section 8. Until a module is real, its endpoint returns the matching contract example so the frontend can integrate from day 1.
 
-**Frontend (teammate).** Plain HTML/JS (no React), CesiumJS for the globe, satellite.js to animate objects from their TLEs in the browser, Plotly.js for the encounter view and charts. One `api.js` layer with a MOCK mode (reads `../contracts/examples/*.json`) and a LIVE mode (calls `API_BASE_URL`).
+**Frontend (Mani).** Plain HTML/JS (no React), CesiumJS for the globe, satellite.js to animate objects from their TLEs in the browser, Plotly.js for the encounter view and charts. One `api.js` layer with a MOCK mode (reads `../contracts/examples/*.json`) and a LIVE mode (calls `API_BASE_URL`).
 
 ### 5.4 Known limitations (say these openly to judges)
 
@@ -266,52 +265,49 @@ orbitshield/                          (repo root)
 ├── contracts/examples/*.json         shared (Section 8)
 ├── prompts/                          every Claude Code prompt with its result (Section 12.5)
 │   ├── README.md                     shared: ID scheme and file naming
-│   ├── INDEX.md                      one row per prompt; Mani section / teammate section
+│   ├── INDEX.md                      one row per prompt
 │   ├── mani/                         Mani only (M-###)
-│   └── teammate/                        teammate only (A-###)
 ├── progress/
 │   ├── MANI_LOG.md                   Mani only
-│   └── TEAM_LOG.md                  teammate only
 ├── backend/                          Mani
 │   ├── pyproject.toml                makes `orbitshield` installable (pip install -e backend)
 │   ├── orbitshield/
-│   │   ├── engine.py                 public facade: the ONLY module teammate's code imports
+│   │   ├── engine.py                 public facade: the ONLY module scenarios/ and benchmarks/ import
 │   │   ├── models.py                 pydantic models that mirror Section 8
 │   │   ├── config.py                 team defaults (Section 5.2)
 │   │   ├── data/  propagation/  screening/  uncertainty/
 │   │   ├── risk/  maneuver/  briefing/
 │   │   └── api/main.py               FastAPI app
 │   └── tests/
-├── frontend/                         teammate
+├── frontend/                         Mani
 │   ├── index.html
 │   ├── config.example.js             copy to config.js (gitignored) and add tokens
 │   ├── css/style.css
 │   └── js/  api.js  globe.js  panels.js  charts.js
-├── scenarios/                        teammate
+├── scenarios/                        Mani
 │   ├── fetch_historical.py           Space-Track downloads into scenarios/raw/ (gitignored)
 │   ├── build_scenarios.py            runs the engine, writes scenarios/output/
 │   └── output/*.json                 committed; the API serves them read-only
-├── benchmarks/                       teammate (calls engine.py only)
+├── benchmarks/                       Mani (calls engine.py only)
 ├── notebooks/
 │   ├── mani/                         Mani only
-│   └── teammate/                        teammate only
-└── docs/pitch/                       teammate
+└── docs/pitch/                       Mani
 ```
 
 **Ownership rules**
 
-1. Only the owner edits a folder. Claude Code working for Mani edits only Mani's areas; the same for teammate.
-2. teammate's Python (scenarios, benchmarks) imports Mani's code **only** through `backend/orbitshield/engine.py`. If teammate needs a new engine function, he writes a request in his log under "Requests for Mani".
+1. Mani owns every folder.
+2. Python in `scenarios/` and `benchmarks/` imports the engine **only** through `backend/orbitshield/engine.py`; a new engine function goes into that facade first.
 3. Mani's API reads `scenarios/output/` read-only; it never writes there.
-4. **Shared files** change only by a pull request titled `[shared] ...` that the other person approves. `requirements.txt` has a `# --- Mani ---` and a `# --- teammate ---` section; each person adds packages only in their own section.
-5. Each person edits only their own log.
-6. Each person saves prompts only in their own `prompts/` folder and edits only their own section of `prompts/INDEX.md`; `prompts/README.md` is shared.
+4. **Project-wide files** change by a pull request titled `[shared] ...`. `requirements.txt` has a backend section and a frontend/charts section.
+5. One log: `progress/MANI_LOG.md`.
+6. Prompts are saved in `prompts/mani/` and listed in `prompts/INDEX.md`.
 
 ---
 
 ## 8. Interface contracts (v1)
 
-Contract-first rule: both sides build against these shapes from day 1. Mani's API must return exactly these fields; teammate's frontend must handle every documented value, including `null`. Example files live in `contracts/examples/` and are copied below.
+Contract-first rule: backend and frontend build against these shapes from day 1. The API must return exactly these fields; the frontend must handle every documented value, including `null`. Example files live in `contracts/examples/` and are copied below.
 
 ### 8.1 Conventions
 
@@ -520,7 +516,7 @@ All values below are mock values for shape only.
 
 ### 8.4 Python engine facade (`backend/orbitshield/engine.py`)
 
-teammate's `scenarios/` and `benchmarks/` code may import only these functions. Return types are pydantic models from `models.py` that serialise to the JSON above.
+Code in `scenarios/` and `benchmarks/` may import only these functions. Return types are pydantic models from `models.py` that serialise to the JSON above.
 
 ```python
 from datetime import datetime
@@ -548,39 +544,39 @@ def run_pipeline(asset_id: int, start: datetime, days: float = 7.0,
 ### 8.5 Changing a contract
 
 1. Write a "Contract change proposal" in your log: what changes, why, and who is affected.
-2. The other person agrees in their log.
+2. Mani records the decision in the log.
 3. One `[shared]` PR updates Section 8, `contracts/examples/`, and Mani's `models.py` together; bump the contract version (v1 → v2) in this section's title.
-4. Adding an optional field is low risk; renaming or removing a field needs both people present.
+4. Adding an optional field is low risk; renaming or removing a field needs the frontend updated in the same change.
 
 ---
 
 ## 9. Git workflow
 
 1. `main` is protected: changes arrive only through pull requests. Add each other as collaborators.
-2. Branch names: `mani/<task-id>-<short-name>` or `teammate/<task-id>-<short-name>`, e.g. `mani/M2.2-range-minima`.
+2. Branch names: `mani/<task-id>-<short-name>`, e.g. `mani/M2.2-range-minima`.
 3. One task = one branch = one PR. Keep PRs small.
 4. Before starting and before opening a PR: `git pull --rebase origin main`.
-5. Commit messages: `[mani] M2.2 screening: add range-rate minima finder` or `[teammate] A2.1 panels: alert list with risk colours`.
-6. A PR that touches only your own folders can be merged by you once tests pass. A PR touching shared files needs the other person's approval.
+5. Commit messages: `[mani] M2.2 screening: add range-rate minima finder`.
+6. A PR can be merged once tests pass.
 7. Never force-push `main`. Never commit `.env`, `frontend/config.js`, tokens, passwords, `data/cache/` or `scenarios/raw/`.
-8. If you hit a merge conflict in a shared file, stop and message the other person before resolving it.
+8. If you hit a merge conflict in a project-wide file, resolve it deliberately and note it in the log.
 
 ---
 
 ## 10. Build plan: phases, tasks, gates
 
-Task IDs: `M` = Mani, `A` = teammate, `B` = both. Day numbers assume a 10-day build; rescale when the deadline is confirmed (Section 17). Thanks to the mock contracts, teammate is never blocked waiting for Mani. A **gate** is the check that ends a phase.
+Task IDs: `M` = engine track, `A` = app and demo track, `B` = setup and rehearsal; Mani owns all of them. Day numbers assume a 10-day build; rescale when the deadline is confirmed (Section 17). Thanks to the mock contracts, the frontend is never blocked waiting for the engine. A **gate** is the check that ends a phase.
 
 ### Phase 0: Setup and contracts (day 1)
 
-- **B0.1** Both register at space-track.org (approval can take a day).
-- **M0.1** Create the GitHub repo with these starter files; protect `main`; add teammate as collaborator.
+- **B0.1** Register at space-track.org (approval can take a day).
+- **M0.1** Create the GitHub repo with these starter files; protect `main`.
 - **M0.2** Backend skeleton: `pyproject.toml`, `orbitshield` package, `config.py` with Section 5.2 defaults, `models.py` matching Section 8, FastAPI app with `/api/health` and CORS. Tests pass.
 - **M0.3** Stub endpoints that return the contract example files, so the frontend can call the real API from day 1.
 - **A0.1** Get a Cesium ion token; frontend skeleton: `index.html` with the globe and empty panel layout; `config.example.js`.
 - **A0.2** `api.js` with MOCK mode (reads `../contracts/examples/`) and LIVE mode (`API_BASE_URL`).
-- **B0.2** Both read Sections 4, 7 and 8 and sign off contracts v1 in their logs.
-- **Gate G0:** contracts v1 signed off by both; repo runs on both laptops.
+- **B0.2** Read Sections 4, 7 and 8 and sign off contracts v1 in the log.
+- **Gate G0:** contracts v1 signed off; repo runs on the demo laptop.
 
 ### Phase 1: Data, propagation, globe (days 1–2)
 
@@ -639,27 +635,20 @@ Task IDs: `M` = Mani, `A` = teammate, `B` = both. Day numbers assume a 10-day bu
 - **M6.1** Code freeze (bug fixes only), final validation numbers, README run instructions.
 - **A6.1** Pitch deck: problem → solution → live demo → validation → impact → limitations → team.
 - **A6.2** Demo script (5 minutes, who says what) and backup video recorded with OBS.
-- **B6.1** Two full rehearsals; each person answers five judge questions about the other person's modules.
+- **B6.1** Two full rehearsals, including the judge questions in Section 16.
 - **Gate G6:** two clean rehearsals from the live link, and the backup video works.
 
 ### 10.1 Hand-offs
 
-| From | To | What | When |
-| --- | --- | --- | --- |
-| Mani | teammate | Stub endpoints (M0.3) | Day 1 |
-| Mani | teammate | Live `/api/catalog` (M1.3) | Gate G1 |
-| Mani | teammate | Live `/api/conjunctions` (M2.4) | Gate G2 |
-| Mani | teammate | `engine.run_pipeline` usable (M3.3) | Gate G3 |
-| teammate | Mani | `scenarios/output/*.json` (A4.2) | Phase 4 |
-| Mani | teammate | Live maneuver endpoint (M4.4) | Gate G4 |
+None: Mani owns every track. The mock contracts (M0.3) still let the frontend run before each engine module is live.
 
 ---
 
 ## 11. Communication and progress logs
 
-- **Logs are how we talk asynchronously.** `progress/MANI_LOG.md` and `progress/TEAM_LOG.md` each have: a Current status block (overwritten each update), Requests for the other person (checkboxes), Notes for the other person, and log entries, newest first.
+- **The log is the project's memory.** `progress/MANI_LOG.md` has a Current status block (overwritten each update) and log entries, newest first.
 - **When to write:** at the end of every task (Claude Code does this; you check it) and at the end of every day.
-- **Start of day:** read the other person's log first, then the 10-minute sync: what I finished, what I'm doing today, what blocks me, any contract changes.
+- **Start of day:** read the log's Current status: what is finished, what is next, what blocks it, any contract changes.
 - **Urgent or blocking:** message directly *and* write it in your log so the record stays complete.
 - **Refer to work by task ID** (e.g. "M2.2 done, A2.1 can switch to live") and, for a Claude Code run, by prompt ID (e.g. "M-005").
 - **Next 3 tasks:** each log's Current status lists the person's next 3 tasks, each with a one-line description of what it involves and anything it depends on.
@@ -672,7 +661,7 @@ Task IDs: `M` = Mani, `A` = teammate, `B` = both. Day numbers assume a 10-day bu
 
 ### 12.1 The loop for each task
 
-1. Start a new chat in your own Claude (chat). Upload `PROJECT_CONTEXT.md`, `MANI_LOG.md` and `TEAM_LOG.md`. Use the opener in 12.2.
+1. Start a new chat in your own Claude (chat). Upload `PROJECT_CONTEXT.md` and `MANI_LOG.md`. Use the opener in 12.2.
 2. Claude (chat) writes a Claude Code prompt using the template in 12.3.
 3. On your own branch, paste the prompt into Claude Code in the repo.
 4. Claude Code writes the code and tests and runs them. Read what it wrote and ask it to explain anything unclear; this is your preparation for judge questions.
@@ -682,9 +671,9 @@ Task IDs: `M` = Mani, `A` = teammate, `B` = both. Day numbers assume a 10-day bu
 ### 12.2 Claude (chat) session opener
 
 ```
-I'm <Mani|teammate>. I've uploaded PROJECT_CONTEXT.md and both progress logs.
+I'm Mani. I've uploaded PROJECT_CONTEXT.md and the progress log.
 Read Section 0 first. Today I'm working on task <ID> (<short name>).
-Check both logs for anything that affects this task, then write me a
+Check the log for anything that affects this task, then write me a
 Claude Code prompt using the template in Section 12.3. My next prompt ID is <M-###|A-###>
 (see prompts/INDEX.md).
 ```
@@ -694,14 +683,14 @@ Claude Code prompt using the template in Section 12.3. My next prompt ID is <M-#
 ```
 Prompt <ID> · <name>
 
-I am <Mani|teammate>. Task <task ID>: <short name>. Branch: <name>/<task ID>-<short-name>.
+I am Mani. Task <task ID>: <short name>. Branch: mani/<task ID>-<short-name>.
 
 Goal: <one or two sentences>
 
 Context: read CLAUDE.md and PROJECT_CONTEXT.md sections <list>.
 
 You may edit: <files/folders in my area only>
-Do not edit: anything outside my area, shared files, the other person's log.
+Do not edit: project-wide files or contracts unless this prompt says so.
 
 Requirements:
 - <specific behaviour 1>
@@ -724,14 +713,13 @@ Current status). Save this prompt in prompts/ and fill in its Result and INDEX.m
 
 - One task per prompt; ask for tests every time.
 - Never paste passwords, tokens or `.env` contents into Claude (chat) or Claude Code prompts.
-- If Claude Code wants to touch the other person's area, stop and write a request in your log instead.
 - Check AICUXORA's rules on AI-generated code (Section 17) and be ready to explain every part yourselves.
 
 ### 12.5 Prompt IDs and history
 
-- Every Claude Code prompt has an ID: `M-###` for Mani, `A-###` for teammate, numbered in order per person, plus a short name. Its first line is `Prompt <ID> · <name>`.
-- Claude Code saves the exact prompt as `prompts/<mani|teammate>/<ID>_<YYYY-MM-DD>_<task-ID>_<short-name>.md`, adds a row to that person's section of `prompts/INDEX.md` (ID, date, task ID, name, status, PR link), and fills in the file's **Result** when the task is done. Without an ID, it takes the next number and says so.
-- Claude Code works autonomously (CLAUDE.md Section 7): one verification at the end; it stops only for passwords/logins, deleting files or data, the other person's area, shared-contract changes, or a failure it can't fix.
+- Every Claude Code prompt has an ID: `M-###`, numbered in order, plus a short name. Its first line is `Prompt <ID> · <name>`.
+- Claude Code saves the exact prompt as `prompts/mani/<ID>_<YYYY-MM-DD>_<task-ID>_<short-name>.md`, adds a row to `prompts/INDEX.md` (ID, date, task ID, name, status, PR link), and fills in the file's **Result** when the task is done. Without an ID, it takes the next number and says so.
+- Claude Code works autonomously (CLAUDE.md Section 7): one verification at the end; it stops only for passwords/logins, deleting files or data, contract changes, or a failure it can't fix.
 
 ---
 
@@ -753,8 +741,8 @@ Current status). Save this prompt in prompts/ and fill in its Result and INDEX.m
 | --- | --- | --- |
 | 2026-12-14 | Build Problem Statement 1 (space debris collision prediction and avoidance) | Fully simulatable, free data, strong demo, clear validation path |
 | 2026-12-14 | Working name: OrbitShield | Short, describes the product |
-| 2026-12-14 | Split: Mani = engine and AI; teammate = product and demo | Clear ownership, few shared files |
-| 2026-12-14 | Python + FastAPI backend; plain HTML/JS + CesiumJS + satellite.js frontend (no React) | Fastest for a two-person team |
+| 2026-12-15 | Mani owns the whole project (engine, app, scenarios, benchmarks, pitch) | One owner, one log |
+| 2026-12-14 | Python + FastAPI backend; plain HTML/JS + CesiumJS + satellite.js frontend (no React) | Fastest to build and demo |
 | 2026-12-14 | Contract-first with mock JSON in `contracts/examples/` | Parallel work with no waiting and no conflicts |
 | 2026-12-14 | Asset-centric screening (one protected satellite); all-vs-all is optional | Matches the demo story, far less compute |
 | 2026-12-14 | Uncertainty modelled from TLE age and calibrated from TLE history | TLEs carry no covariance |
@@ -766,11 +754,11 @@ Current status). Save this prompt in prompts/ and fill in its Result and INDEX.m
 | 2026-12-14 | Protected asset: an ISRO Earth-observation satellite (Cartosat-3 preferred); ISS during development | Relevance to Indian judges |
 | 2026-12-14 | No code copied from AGPL projects (e.g. KeepTrack); inspiration only | AGPL would force our project's licence |
 | 2026-12-14 | Claude (chat) for planning and prompts; Claude Code for building | Team's chosen workflow |
-| 2026-12-14 | Claude chat replaces ChatGPT as planning/prompting assistant; Claude Code still builds | One tool family for planning and building; agreed by Mani and teammate |
-| 2026-12-14 | Each person edits only their own log; this file changes through `[shared]` PRs | No merge conflicts on shared context |
-| 2026-12-14 | Every Claude Code prompt has an ID (M-###/A-###), is saved in prompts/ with its result and listed in prompts/INDEX.md | Traceable history of what was asked and what came out; agreed by Mani and teammate |
-| 2026-12-14 | Default protected asset: Cartosat-3 (NORAD 44804); ISS (25544) kept for testing via `?asset_id=25544` | NORAD ID confirmed in the Space-Track catalog (M-007); the demo story is about an ISRO satellite. Pending teammate's B0.2 sign-off |
-| 2026-12-14 | Output times always carry exactly 3 decimals (`...:52.456Z`); inputs may have 0 or 3 | TCAs are refined to 1 ms; a fixed width is simpler to parse and display. Pending teammate's B0.2 sign-off |
+| 2026-12-14 | Claude chat replaces ChatGPT as planning/prompting assistant; Claude Code still builds | One tool family for planning and building |
+| 2026-12-14 | This file changes through `[shared]` PRs | Deliberate changes to shared context |
+| 2026-12-14 | Every Claude Code prompt has an ID (M-###), is saved in prompts/ with its result and listed in prompts/INDEX.md | Traceable history of what was asked and what came out |
+| 2026-12-14 | Default protected asset: Cartosat-3 (NORAD 44804); ISS (25544) kept for testing via `?asset_id=25544` | NORAD ID confirmed in the Space-Track catalog (M-007); the demo story is about an ISRO satellite |
+| 2026-12-14 | Output times always carry exactly 3 decimals (`...:52.456Z`); inputs may have 0 or 3 | TCAs are refined to 1 ms; a fixed width is simpler to parse and display |
 
 ---
 
@@ -828,22 +816,22 @@ Current status). Save this prompt in prompts/ and fill in its Result and INDEX.m
 
 ## 16. Judge Q&A preparation
 
-Both must be able to answer every question; the named person answers first.
+Mani answers every question; the second column says which part of the system it concerns.
 
-| Likely question | Answers first |
+| Likely question | Part of the system |
 | --- | --- |
-| Why SGP4 and not a numerical propagator? | Mani |
-| TLEs have no covariance. Where does your uncertainty come from? | Mani |
-| Why can a 250 m miss have a lower Pc than a 420 m miss? | Mani |
-| How did you validate the Pc calculation? | Mani |
-| Why an in-track burn, and how do you choose its time and size? | Mani |
-| What if the dodge causes a new close approach? | Mani |
-| What happens with stale or missing data? | Mani |
-| Would OrbitShield have caught Iridium-Cosmos in 2009? | teammate |
-| How does it scale to the full catalog and mega-constellations? | teammate |
-| Who would use this, and why does it matter for ISRO and India? | teammate |
-| What exactly is the AI in this project? | teammate |
-| What are the limitations, and what would you build next? | teammate |
+| Why SGP4 and not a numerical propagator? | Engine |
+| TLEs have no covariance. Where does your uncertainty come from? | Engine |
+| Why can a 250 m miss have a lower Pc than a 420 m miss? | Engine |
+| How did you validate the Pc calculation? | Engine |
+| Why an in-track burn, and how do you choose its time and size? | Engine |
+| What if the dodge causes a new close approach? | Engine |
+| What happens with stale or missing data? | Engine |
+| Would OrbitShield have caught Iridium-Cosmos in 2009? | App and demo |
+| How does it scale to the full catalog and mega-constellations? | App and demo |
+| Who would use this, and why does it matter for ISRO and India? | App and demo |
+| What exactly is the AI in this project? | App and demo |
+| What are the limitations, and what would you build next? | App and demo |
 
 ---
 
@@ -853,7 +841,7 @@ Both must be able to answer every question; the named person answers first.
 - [ ] AICUXORA rules on AI-generated code and on using existing open-source libraries.
 - [ ] Judging criteria and weights.
 - [ ] Cartosat-3 NORAD ID (confirm on CelesTrak before coding it in).
-- [ ] Space-Track account approval for Mani and teammate.
+- [ ] Space-Track account approval for Mani.
 - [ ] Demo format: live on stage, video, or both? Is internet available at the venue?
 
 ---

@@ -1,6 +1,6 @@
 """Team defaults (PROJECT_CONTEXT.md Section 5.2).
 
-Change these only by agreement between Mani and teammate, and record the change in
+Change these deliberately, and record the change in
 PROJECT_CONTEXT.md Section 14. Never hard-code these values anywhere else.
 """
 

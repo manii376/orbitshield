@@ -1,29 +1,24 @@
 # CLAUDE.md: instructions for Claude Code
 
-You are building **OrbitShield** for the AICUXORA 2027 hackathon (Space Technology, Problem Statement 1: space debris collision prediction and avoidance). The team is two people: **Mani** and **teammate**.
+You are building **OrbitShield** for the AICUXORA 2027 hackathon (Space Technology, Problem Statement 1: space debris collision prediction and avoidance). It is built by **Mani**.
 
-**Read `PROJECT_CONTEXT.md` before any task.** It holds the plan, ownership, interface contracts, team defaults and decisions. The two progress logs in `progress/` hold the current status.
+**Read `PROJECT_CONTEXT.md` before any task.** It holds the plan, ownership, interface contracts, team defaults and decisions. The progress log `progress/MANI_LOG.md` holds the current status.
 
 ## 1. Who you are working for
 
-- At the start of a session, find out whether you are working for Mani or teammate: from the prompt ("I am Mani…"), or from the branch name (`mani/...` or `teammate/...`). If it is unclear, ask before editing anything.
-- Refer to people by name: Mani and teammate.
+- You are working for **Mani**, who builds and owns all of OrbitShield. Refer to him by name.
 
-## 2. Ownership (hard rule)
+## 2. Areas and boundaries
 
-| Area | Owner |
+| Area | What it holds |
 | --- | --- |
-| `backend/` | Mani |
-| `frontend/`, `scenarios/`, `benchmarks/`, `docs/pitch/` | teammate |
-| `notebooks/mani/` / `notebooks/teammate/` | Mani / teammate |
-| `progress/MANI_LOG.md` / `progress/TEAM_LOG.md` | Mani / teammate |
-| `prompts/mani/` + the Mani section of `prompts/INDEX.md` / `prompts/teammate/` + the teammate section | Mani / teammate |
-| `PROJECT_CONTEXT.md`, `CLAUDE.md`, `README.md`, `requirements.txt`, `.gitignore`, `.env.example`, `contracts/`, `prompts/README.md` | Shared |
+| `backend/` | engine and API |
+| `frontend/`, `scenarios/`, `benchmarks/`, `docs/pitch/` | dashboard, demo scenarios, benchmarks, pitch |
+| `notebooks/mani/`, `progress/MANI_LOG.md`, `prompts/` | notes, progress log, prompt history |
+| `PROJECT_CONTEXT.md`, `CLAUDE.md`, `README.md`, `requirements.txt`, `.gitignore`, `.env.example`, `contracts/` | project-wide files |
 
-- Edit only the areas owned by the person you are working for.
-- Shared files: do not edit them unless the prompt explicitly says this is a `[shared]` change agreed by both. In `requirements.txt`, add packages only under the current person's section.
-- If the task needs a change in the other person's area, **stop**: do not make it. Write a request under "Requests for Mani" or "Requests for teammate" in the current person's log, and tell the user.
-- teammate's Python code imports Mani's engine only through `backend/orbitshield/engine.py` (PROJECT_CONTEXT.md Section 8.4).
+- Project-wide files and contracts change only when the prompt asks for it.
+- Python code in `scenarios/` and `benchmarks/` imports the engine only through `backend/orbitshield/engine.py` (PROJECT_CONTEXT.md Section 8.4).
 
 ## 3. Contracts
 
@@ -66,14 +61,14 @@ Never read out, print, log or commit `.env`, `frontend/config.js`, tokens or pas
 
 ## 7. Workflow for every task
 
-**Work autonomously.** Don't ask for confirmation between steps; make reasonable choices, note them in the log, and do ONE verification at the end (full test suite + a short final report). Stop and ask only for: passwords/logins, deleting files or data, changes to the other person's area, shared-contract changes, or a failure you can't fix.
+**Work autonomously.** Don't ask for confirmation between steps; make reasonable choices, note them in the log, and do ONE verification at the end (full test suite + a short final report). Stop and ask only for: passwords/logins, deleting files or data, contract changes, or a failure you can't fix.
 
-0. Every prompt starts with 'Prompt <ID> · <name>'. Save the exact prompt to prompts/<name>/<ID>_<date>_<task-ID>_<short-name>.md and add a row to your section of prompts/INDEX.md. If a prompt has no ID, take the next number for that person and tell the user. (`<name>` here is the person's folder, `mani` or `teammate`; see `prompts/README.md`.)
-1. Confirm the person, task ID and branch. Work only on that person's branch.
-2. Read the relevant PROJECT_CONTEXT.md sections and the latest entries of both logs.
+0. Every prompt starts with 'Prompt <ID> · <name>'. Save the exact prompt to prompts/<name>/<ID>_<date>_<task-ID>_<short-name>.md and add a row to your section of prompts/INDEX.md. If a prompt has no ID, take the next number and tell the user. (`<name>` is `mani`; see `prompts/README.md`.)
+1. Confirm the task ID and branch (`mani/<task-ID>-<short-name>`).
+2. Read the relevant PROJECT_CONTEXT.md sections and the latest entries of the log.
 3. Make the smallest change that completes the task. Write or update tests.
 4. Run the full test suite. Fix failures you caused.
 5. Summarise what changed, why, and any placeholders or assumptions.
-6. **Append a log entry** to the current person's log (newest first, under "Log entries") using the entry template at the bottom of that log, and update its "Current status" block. Never edit the other person's log. Current status must list the next 3 tasks, each with a one-line description of what it involves and anything it depends on. Log entries mention their prompt ID.
-7. Suggest a commit message in the format `[mani] M2.2 screening: ...` or `[teammate] A2.1 panels: ...`.
+6. **Append a log entry** to `progress/MANI_LOG.md` (newest first, under "Log entries") using the entry template at the bottom of the log, and update its "Current status" block. Current status must list the next 3 tasks, each with a one-line description of what it involves and anything it depends on. Log entries mention their prompt ID.
+7. Suggest a commit message in the format `[mani] M2.2 screening: ...`.
 8. Fill in the prompt file's Result and update its INDEX.md row (status, PR link).

@@ -3,7 +3,7 @@
 - **ID:** M-002
 - **Date:** 2026-12-14
 - **Person:** Mani
-- **Task:** shared (agreed with teammate)
+- **Task:** shared
 - **Branch:** mani/shared-claude-workflow
 - **PR:** https://github.com/manii376/orbitshield/pull/1
 - **Status:** done
@@ -11,15 +11,15 @@
 ## Prompt
 
 ```text
-I am Mani. Task: [shared] switch our workflow docs from ChatGPT to Claude (chat). teammate has agreed.
+I am Mani. Task: [shared] switch our workflow docs from ChatGPT to Claude (chat).
 
 Branch: mani/shared-claude-workflow (main isn't protected, but use a branch + PR anyway).
 
 Edit only: PROJECT_CONTEXT.md, README.md, progress/MANI_LOG.md.
-Do not edit: TEAM_LOG.md or any code.
+Do not edit any code.
 
 Changes:
-1. PROJECT_CONTEXT.md: replace ChatGPT with "Claude (chat)" everywhere. Mani and teammate each use their own Claude chat as planning and prompt-writing assistant, uploading PROJECT_CONTEXT.md + both logs at the start of a new chat. Rename Section 0 to "Instructions for the planning assistant (Claude chat)". Update Sections 1, 12.1, 12.2, 12.4 and the Section 14 decision row accordingly, and add a new decision row dated 2026-12-14: "Claude chat replaces ChatGPT as planning/prompting assistant; Claude Code still builds". Bump the file version to 1.1 and last updated to today.
+1. PROJECT_CONTEXT.md: replace ChatGPT with "Claude (chat)" everywhere. Mani uses Claude chat as planning and prompt-writing assistant, uploading PROJECT_CONTEXT.md + the log at the start of a new chat. Rename Section 0 to "Instructions for the planning assistant (Claude chat)". Update Sections 1, 12.1, 12.2, 12.4 and the Section 14 decision row accordingly, and add a new decision row dated 2026-12-14: "Claude chat replaces ChatGPT as planning/prompting assistant; Claude Code still builds". Bump the file version to 1.1 and last updated to today.
 2. README.md: same wording change.
 3. MANI_LOG.md: add a top entry for this change; Current status next up stays M0.2.
 

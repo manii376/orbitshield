@@ -1,14 +1,14 @@
 # OrbitShield
 
-Space debris collision prediction and autonomous avoidance, built by Mani and teammate for AICUXORA 2027 (Space Technology track, Problem Statement 1).
+Space debris collision prediction and autonomous avoidance, built by Mani for AICUXORA 2027 (Space Technology track, Problem Statement 1).
 
 OrbitShield protects a chosen satellite: it predicts close approaches days ahead, calculates collision probability including uncertainty, ranks threats, and recommends the cheapest safe avoidance burn, all shown on a 3D mission-control dashboard.
 
 ## Start here
 
-- **`PROJECT_CONTEXT.md`:** everything about the project: plan, ownership, contracts, workflow, decisions. Upload it to Claude (chat) with both logs at the start of each new chat.
+- **`PROJECT_CONTEXT.md`:** everything about the project: plan, ownership, contracts, workflow, decisions. Upload it to Claude (chat) with the log at the start of each new chat.
 - **`CLAUDE.md`:** rules Claude Code follows in this repo.
-- **`progress/MANI_LOG.md`, `progress/TEAM_LOG.md`:** what each person has done, current status, and requests for each other.
+- **`progress/MANI_LOG.md`:** what has been done, current status and next tasks.
 - **`contracts/examples/`:** example JSON for every API response.
 
 ## Run it
@@ -50,5 +50,4 @@ Tests: `pytest backend/tests`.
 
 ## Team
 
-- **Mani:** engine and AI (backend)
-- **teammate:** product and demo (frontend, scenarios, pitch)
+- **Mani:** everything: engine and AI (backend), dashboard, scenarios, benchmarks and pitch

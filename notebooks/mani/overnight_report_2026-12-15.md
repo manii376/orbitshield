@@ -2,7 +2,7 @@
 
 All 7 tasks are finished:
 - Six PRs are merged (#11–#15, #17).
-- Contract v2 (PR #16) is open and **not merged**, waiting for teammate's sign-off, as the prompt asked.
+- Contract v2 (PR #16) is open and **not merged**, waiting for the B0.2 sign-off, as the prompt asked.
 - Nothing was blocked, and GitHub/Space-Track logins worked throughout.
 - Final test count on main: **218 passed** (215 on the contract-v2 branch).
 
@@ -115,14 +115,14 @@ The collision was at about 16:56:00 UTC, 10 Feb 2009. NORAD IDs 24946 and 22675 
 
 - **Check the Iridium covariance finding.** Do we add a conservative covariance scale for old or unvalidated TLE sources, or a minimum-miss rule in the planner? The 5 mm/s Iridium burns are only "enough" under a too-small ellipse. Candidate for M6.2.
 - **Take your own offline snapshot** before demo day (`python -m orbitshield.data.snapshot`), then rehearse with `OFFLINE=1`.
-- **Review PR #16** with teammate.
+- **Review PR #16.**
 
-## Needs teammate
+## Frontend and sign-off
 
-- **Sign off contract v2 (B0.2) on PR #16**, then merge it. It changes his MOCK data:
+- **Sign off contract v2 (B0.2) on PR #16**, then merge it. It changes the MOCK data:
   - The return burn is now negative.
   - `miss_z_km` is 0.
   - Example times have 3 decimals.
-- **A4.2 / A2.2:** he can build the Iridium scenario on `engine.load_catalog("spacetrack_history", norad_ids=[24946, 22675], as_of=...)` (cached gp_history) instead of his own fetcher; his choice.
+- **A4.2 / A2.2:** the Iridium scenario can be built on `engine.load_catalog("spacetrack_history", norad_ids=[24946, 22675], as_of=...)` (cached gp_history) instead of a separate fetcher.
 - **Demo scenario:** `engine.make_synthetic_threat` gives a guaranteed HIGH (TCA > 24 h) or CRITICAL (< 24 h) event.
 - **B0.1** (Space-Track registration), if still open.

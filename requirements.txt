@@ -18,5 +18,5 @@ httpx2           # needed by FastAPI's TestClient (successor to httpx)
 # scikit-learn   # optional, Phase 5 ML model
 # xgboost        # optional, Phase 5 ML model
 
-# --- teammate ---
+# --- Frontend / charts ---
 plotly
