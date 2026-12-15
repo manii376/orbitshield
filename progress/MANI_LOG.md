@@ -10,23 +10,23 @@
 
 *(Overwrite this block at every update.)*
 
-- **Last updated:** 2026-12-15 (M6.3 demo frontend, prompt M-011)
-- **Phase:** 6. Backend done; demo frontend built by Mani (ownership override, see the M6.3 entry)
-- **Working on:** nothing in progress; last prompt M-011
-- **Branch:** `mani/M6.3-demo-frontend` (PR #19 open: https://github.com/manii376/orbitshield/pull/19); `shared/contract-v2` (PR #16, open until Arjun signs off)
+- **Last updated:** 2026-12-15 (M6.4, prompt M-012: Mani did Arjun's remaining A-tasks)
+- **Phase:** 6. Backend, frontend, scenarios, benchmarks, deck and demo script done
+- **Working on:** nothing in progress; last prompt M-012
+- **Branch:** `mani/M6.4-arjun-tasks` (committed locally, stacked on `mani/M6.3-demo-frontend` / PR #19; not pushed); `shared/contract-v2` (PR #16, open until Arjun signs off)
 - **Blocked by:** Arjun's B0.2 sign-off for contract v2
-- **Contracts:** v2 proposed in PR #16. The frontend handles both v1 and v2 shapes (`miss_z_km`, signed return burn, 0 or 3 decimals).
+- **Contracts:** v2 proposed in PR #16. The frontend handles both v1 and v2 shapes.
 - **Next 3 tasks:**
-  1. **Push and merge M6.3 (demo frontend).**
-     - What: Mani reviews `frontend/` and `scenarios/`, decides whether the scenario outputs (derived from Space-Track data) may be committed to the repo, then pushes and opens the PR.
+  1. **Merge PR #19, then push M6.4 and open its PR.**
+     - What: review and merge the demo frontend; push `mani/M6.4-arjun-tasks` (its PR then only shows the M6.4 commits).
      - Depends on: Mani.
-  2. **M6.2 Covariance realism for old TLE sources.**
-     - What: conservative covariance scaling or a minimum sigma for historical/unvalidated TLEs, and/or a minimum-miss rule in the planner; re-run the replay and rebuild `scenarios/output/` with `python scenarios/build_scenarios.py`.
+  2. **B6.1 rehearsals and A6.2 backup video.**
+     - What: two full runs of `docs/pitch/demo_script.md` with `OFFLINE=1`; record the backup video with OBS; check internet at the venue (the frontend loads Cesium/Plotly/satellite.js from CDNs).
+     - Depends on: 1, Arjun.
+  3. **M6.2 Covariance realism for old TLE sources.**
+     - What: cautious covariance or minimum sigma for historical TLEs and/or a minimum-miss rule; then re-run `python scenarios/build_scenarios.py`, `python benchmarks/run_benchmarks.py` and the deck script.
      - Depends on: nothing (a Section 14 row needs Arjun's agreement).
-  3. **M6.1 Freeze and rehearsal.**
-     - What: fresh snapshot, rebuild the scenarios, two rehearsals of the 5-minute demo with `OFFLINE=1` in the new frontend, tag the frozen version. Vendor Cesium/Plotly/satellite.js if the venue has no internet.
-     - Depends on: 1.
-- **Also open (both):** B0.1 Space-Track registration for Arjun, if not done; B0.2 contract v2 sign-off.
+- **Also open (Arjun only):** B0.1 Space-Track registration, B0.2 contract v2 sign-off, A5.3 deployment (needs his Render/Vercel accounts).
 
 ## Requests for Arjun
 
@@ -103,6 +103,48 @@
 ---
 
 ## Log entries (newest first)
+
+### 2026-12-15 · Phase 6 · M6.4 Arjun's remaining A-tasks (prompt M-012)
+
+**Task:** "Analyse the tasks that Arjun must do and do those."
+**Ownership override (extended):** Mani asked for this directly, so this task extends the M6.3 override to Arjun's `scenarios/`, `benchmarks/` and `docs/pitch/` areas. Arjun has logged no work yet (ARJUN_LOG still at Phase 0), so nothing of his is overwritten. His log, prompts and INDEX section were not touched.
+**Triage of Arjun's open tasks:**
+- Done earlier in M6.3: A0.1, A0.2, A1.1, A1.2, A2.1, A2.3, A3.1, A4.1.
+- Done now: A4.2 (all scenarios incl. the deceptive miss), A5.1 (replay timeline), A5.2 (robustness lab UI), A3.2 and A5.4 (benchmarks), A6.1 (pitch deck), A6.2 (demo script; the video is still to record).
+- Covered by Mani's engine: A2.2 (Iridium/Cosmos history is in `engine.load_catalog("spacetrack_history", ...)`, cached).
+- Skipped: A1.3 3D asset model (optional).
+- Needs Arjun or his accounts: B0.1, B0.2, A5.3 deployment, the backup video, B6.1 rehearsals.
+**What was done:**
+- `scenarios/build_scenarios.py`: Iridium replay at T−3 d, T−2 d, T−1 d and T−12 h (`iridium-cosmos-2009[-t2d|-t1d|-t12h]`), and `deceptive-miss-cartosat3`: the synthetic threat's exact geometry with `age_offset_days=7`.
+- Frontend:
+  - Replay timeline (Plotly: Pc per analysis time, coloured by level; click a point to load that run). It is shown for any scenario series (same asset and title prefix).
+  - Robustness lab: sliders for extra TLE age, position noise and dropped objects, then a re-screen through `/api/conjunctions`. It shows a clean-vs-degraded summary, and plans are disabled on degraded data.
+  - Fixed a race: a slow live screen could overwrite a scenario loaded meanwhile (load token).
+- `benchmarks/run_benchmarks.py` → `benchmarks/results.md` / `.json`: screening speed, planning time, Foster vs Monte Carlo on every event with both values, and the CARA test cases.
+- `docs/pitch/build_deck.js` → `docs/pitch/OrbitShield_pitch.pptx` (9 slides, numbers read from the repo outputs, speaker notes) and `docs/pitch/demo_script.md` (5-minute run sheet, who says what, fallbacks).
+**Outputs:**
+- Deceptive miss: same 0.20 km miss as the HIGH case, Pc 6.1e-6 (vs 5.9e-4), MEDIUM, confidence 0.11 (vs 0.79), 1σ ellipse 27.8 km (vs 0.94 km). The planner finds no feasible burn ≤ 1 m/s for it (altitude limit / non-linear check), so the scenario has no plan.
+- Iridium timeline: HIGH 6.6e-4 (T−3 d), MEDIUM 4.5e-5, HIGH 1.2e-4, MEDIUM 2.5e-6 (T−12 h), as in `notebooks/mani/iridium_replay.md`.
+- Benchmarks (`OFFLINE=1`, 32,674 objects, 12-CPU laptop):
+  - 7-day Cartosat-3 screen with Pc and Monte Carlo: 23.1 s, 14 events.
+  - Plan for the top event: 5.4 s.
+  - Foster vs Monte Carlo: within 0.165 orders of magnitude over 21 events.
+  - CARA: 13 tests passed (12 cases + count check).
+- Browser check (built-in browser): replay timeline loads and a click switches to T−1 d; the deceptive scenario shows MEDIUM, 0.20 km, Pc 6.1e-6, confidence 0.11. Robustness lab at +7 d: 14 events, 7 with Pc ≥ 1e-6, mean confidence 0.08 (clean: 4 and 0.47). Console: only the config.js 404 and the screening 503 retries.
+- Deck: `validate.py` passes; every slide rendered through PowerPoint and checked by eye. Fixed a log-axis crossing, a wrapping title and spacing.
+**Files changed:** `scenarios/build_scenarios.py`, `scenarios/output/*.json` (4 new: deceptive + 3 Iridium runs; 2 regenerated), `frontend/index.html`, `css/style.css`, `js/api.js`, `js/charts.js`, `js/main.js`, `benchmarks/` (new), `docs/pitch/` (new), `backend/tests/test_api.py` (deceptive-miss assertion in the scenario-output test).
+**Tests / results:** `pytest backend/tests`: 219 passed.
+**Decisions:**
+- The deck is a .pptx (the hackathon has a PPT round), generated by a script so its numbers follow the repo.
+- The deceptive miss reuses the robustness lab's `age_offset_days` on the whole catalog (no per-object age in the engine facade). Its description says so.
+**Placeholders / assumptions:**
+- Rebuilding the deck needs `pptxgenjs` (`npm install`) and, for theme colours, `PPTX_SKILL` pointing at a folder with `scripts/apply_theme.js`; the committed .pptx already has them.
+- Benchmark numbers are from one laptop run; re-run before the final slide.
+- Same as M6.3: scenario files hold Space-Track-derived results; frontend CDNs need internet.
+**Issues:** none new (the `make_synthetic_threat` +30 h convergence issue from M6.3 still applies; the script tries nearby TCAs).
+**Next:** merge #19, push M6.4, rehearsals and video with Arjun.
+
+---
 
 ### 2026-12-15 · Phase 6 · M6.3 demo frontend (prompt M-011)
 

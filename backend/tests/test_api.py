@@ -391,3 +391,6 @@ def test_committed_scenario_outputs_match_contract():
         d = details["synthetic-threat-cartosat3"]
         high = [c for c in d.conjunctions.conjunctions if c.risk_level == "HIGH"]
         assert high and high[0].id in d.maneuvers
+    if "deceptive-miss-cartosat3" in details:  # same 0.2 km geometry, 7-day-older data: lower Pc, low confidence
+        c = next(c for c in details["deceptive-miss-cartosat3"].conjunctions.conjunctions if c.secondary.norad_id >= 90000)
+        assert c.miss_distance_km < 0.3 and c.risk_level != "HIGH" and c.confidence < 0.4
