@@ -13,7 +13,7 @@
 - **Last updated:** 2026-12-15 (M6.4, prompt M-012: Mani did teammate's remaining A-tasks)
 - **Phase:** 6. Backend, frontend, scenarios, benchmarks, deck and demo script done
 - **Working on:** nothing in progress; last prompt M-012
-- **Branch:** `mani/M6.4-remaining-tasks` (committed locally, stacked on `mani/M6.3-demo-frontend` / PR #19; not pushed); `shared/contract-v2` (PR #16, open until teammate signs off)
+- **Branch:** `mani/M6.4-remaining-tasks` (PR #20, stacked on PR #19); `shared/contract-v2` (PR #16, open until teammate signs off)
 - **Blocked by:** teammate's B0.2 sign-off for contract v2
 - **Contracts:** v2 proposed in PR #16. The frontend handles both v1 and v2 shapes.
 - **Next 3 tasks:**
