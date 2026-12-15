@@ -10,24 +10,23 @@
 
 *(Overwrite this block at every update.)*
 
-- **Last updated:** 2026-12-15 (after the M-010 overnight run)
-- **Phase:** 5 done (robustness, performance, Iridium replay, synthetic threats); Phase 6 prep done (offline snapshot, README run section)
-- **Working on:** nothing in progress; last prompt M-010. Report: `notebooks/mani/overnight_report_2026-12-15.md`
-- **Branch:** none open except `shared/contract-v2` (PR #16, open on purpose until teammate signs off)
+- **Last updated:** 2026-12-15 (M6.3 demo frontend, prompt M-011)
+- **Phase:** 6. Backend done; demo frontend built by Mani (ownership override, see the M6.3 entry)
+- **Working on:** nothing in progress; last prompt M-011
+- **Branch:** `mani/M6.3-demo-frontend` (committed locally, not pushed: waiting for Mani's OK to push and open a PR); `shared/contract-v2` (PR #16, open until teammate signs off)
 - **Blocked by:** teammate's B0.2 sign-off for contract v2
-- **Contracts:** v2 proposed in PR #16. It covers all the earlier pending changes (signed Δv, `auto` source, 3-decimal times, Cartosat-3 default) plus `miss_z_km` 0, error codes, `as_of`, `make_synthetic_threat`, and the Section 14 rows.
+- **Contracts:** v2 proposed in PR #16. The frontend handles both v1 and v2 shapes (`miss_z_km`, signed return burn, 0 or 3 decimals).
 - **Next 3 tasks:**
-  1. **B0.2 Contract v2 sign-off and merge (PR #16).**
-     - What: teammate reviews and signs off in his log; fix anything he asks; merge. Then add `OFFLINE` to `.env.example` in a small `[shared]` change.
-     - Depends on: teammate.
+  1. **Push and merge M6.3 (demo frontend).**
+     - What: Mani reviews `frontend/` and `scenarios/`, decides whether the scenario outputs (derived from Space-Track data) may be committed to the repo, then pushes and opens the PR.
+     - Depends on: Mani.
   2. **M6.2 Covariance realism for old TLE sources.**
-     - What: the Iridium replay showed the 2026-calibrated covariance is overconfident for 2009 TLEs (0.17 × 0.08 km ellipse vs a ≥ 0.6 km real error).
-     - Add a conservative scale factor (or a minimum sigma) for historical/unvalidated sources, and/or a minimum-miss rule in the planner. Re-run the replay and record the result in Section 14.
+     - What: conservative covariance scaling or a minimum sigma for historical/unvalidated TLEs, and/or a minimum-miss rule in the planner; re-run the replay and rebuild `scenarios/output/` with `python scenarios/build_scenarios.py`.
      - Depends on: nothing (a Section 14 row needs teammate's agreement).
   3. **M6.1 Freeze and rehearsal.**
-     - What: take the demo snapshot (`python -m orbitshield.data.snapshot`), rehearse with `OFFLINE=1`, produce the scenario outputs with teammate's A4.2 (Iridium replay, synthetic HIGH/CRITICAL threat), tag the frozen version.
-     - Depends on: 1, and teammate's A4.2.
-- **Also open (both):** B0.1 Space-Track registration for teammate, if not done.
+     - What: fresh snapshot, rebuild the scenarios, two rehearsals of the 5-minute demo with `OFFLINE=1` in the new frontend, tag the frozen version. Vendor Cesium/Plotly/satellite.js if the venue has no internet.
+     - Depends on: 1.
+- **Also open (both):** B0.1 Space-Track registration for teammate, if not done; B0.2 contract v2 sign-off.
 
 ## Requests for teammate
 
@@ -104,6 +103,43 @@
 ---
 
 ## Log entries (newest first)
+
+### 2026-12-15 · Phase 6 · M6.3 demo frontend (prompt M-011)
+
+**Task:** Build the demo frontend so the whole 5-minute demo runs on the backend: globe, alerts, encounter view, manoeuvre panel, the Iridium replay and the synthetic HIGH threat.
+**Ownership override:** Mani decided to take over teammate's frontend work for this task only (`frontend/`, and `scenarios/` for the demo scenario files). Reason: teammate's only frontend work (A0.1, a Cesium skeleton) was never pushed and exists only in his cloud workspace, and the demo needs a working frontend now. teammate's log, prompts and INDEX section were not touched. teammate's A0.1, A0.2, A1.1, A1.2, A2.1, A2.3, A3.1, A4.1 and part of A4.2 are covered by this work; he may replace or extend it.
+**What was done:**
+- `frontend/index.html`, `css/style.css`, `config.example.js` (copy to the gitignored `config.js`). No Cesium ion token → a banner and Cesium's bundled Natural Earth II imagery, no ion requests.
+- `js/api.js`: every call; MOCK (`../contracts/examples/`, `?mode=MOCK` or the button) and LIVE (`API_BASE_URL`, default `http://localhost:8000`). 503 `*_IN_PROGRESS` is retried after `Retry-After` (capped at 5 s) with a "Screening…/Planning…" status.
+- `js/globe.js`: the catalog as points (satellite.js SGP4 → ECEF via GMST), coloured by type, propagated 3,000 objects per frame so 32k points stay smooth; the asset as a labelled point with a one-orbit line; Cesium clock and timeline; TCA marker and fly-to; before/after trajectories.
+- `js/panels.js`: alerts sorted by level, then score, Pc and TCA; coloured by level; `null` Pc → "not assessed"; Pc also "1 in N" (below 1e-10 → "below 1 in 10 billion"). Encounter facts and briefing; the plan (burn, signed Δv, return burn, constraints, briefing).
+- `js/charts.js` (Plotly): encounter plane (1σ and 3σ ellipses at the origin, hard-body circle at (miss_x, miss_z), miss point; works for v1 and v2), fuel-vs-risk (|Δv| vs Pc after, log-log, target and Pc-before lines, recommended burn ringed).
+- Alert click: clock jumps to TCA; TCA point from the plan's pre-burn trajectory (nearest sample), else SGP4 of the asset; globe flies there. Trajectories drawn only ±50 min around TCA (the full burn→TCA+1 orbit run is days of loops).
+- "0 new conjunctions" badge: HIGH/CRITICAL events in `secondary_conjunctions` other than the avoided object (the list holds every close approach after the burn, mostly pre-existing ones, so a raw count would mislead).
+- **Scenarios through the existing API, no backend change:** new `scenarios/build_scenarios.py` (engine facade only) writes `scenarios/output/iridium-cosmos-2009.json` and `synthetic-threat-cartosat3.json`; `/api/scenarios` already serves that folder. The scenario picker switches to them; a scenario more than 30 days from the catalog time (Iridium 2009) hides today's catalog.
+**Outputs:**
+- Iridium replay (as of T−3 d, cached gp_history): 1 event, COSMOS 2251, HIGH, Pc 6.6e-4, miss 0.688 km, TCA 2009-02-10 16:55:59.893Z; plan −0.0062 m/s, 47.2 h before, Pc after 6.9e-7.
+- Synthetic threat (snapshot of 2026-12-14 20:24 UTC + threat): 16 events; SYNTHETIC DEBRIS (DEMO) #90000 HIGH, Pc 5.9e-4 (1 in 1,700), 0.20 km, TCA +31 h; plan +0.0292 m/s in-track 28.6 h before, Pc after 7.2e-7, miss 3.50 km, total 0.0585 m/s, badge 0 new high-risk.
+- Browser check (built-in browser, `OFFLINE=1` backend, `python -m http.server 5500`): globe with the full snapshot catalog; 14 live alerts after the ~20 s screen; clicking OBJECT B (MEDIUM, 3.8e-5) shows the encounter plot, flies to TCA and shows the plan (+0.11 m/s, Pc 6.1e-7, 0 new high-risk); both scenarios load, synthetic shows HIGH; MOCK mode shows the UNASSESSED / null-Pc example.
+- Console: only the expected 404 for the missing `frontend/config.js` and the 503 responses while screening (retried by design). No JavaScript errors.
+**Files changed:** `frontend/` (new: index.html, config.example.js, css/style.css, js/api.js, globe.js, panels.js, charts.js, main.js), `scenarios/build_scenarios.py` and `scenarios/output/*.json` (new), `backend/tests/test_api.py` (+1 test: scenario outputs parse as `ScenarioDetail` and the synthetic HIGH event has a plan).
+**Tests / results:** `pytest backend/tests`: 219 passed (+1).
+**Decisions:**
+- Scenarios use the existing `/api/scenarios`; no new endpoint.
+- With files in `scenarios/output/`, `/api/scenarios` no longer falls back to the contract examples (as designed in M4.4). MOCK mode still shows them.
+- Badge counts only HIGH/CRITICAL new events (enum-based, so no threshold is hard-coded in the frontend).
+- The synthetic scenario only pre-plans the top event (planning all 16 takes minutes and they are MEDIUM/LOW).
+**Placeholders / assumptions:**
+- Cesium 1.124, Plotly 2.35.2 and satellite.js 6 come from CDNs: the frontend needs internet even with `OFFLINE=1`. Vendor them for an offline venue.
+- The synthetic scenario's times are tied to the snapshot (TCA 2026-12-16 03:24Z). Re-run `python scenarios/build_scenarios.py` after a new snapshot.
+- `scenarios/output/*.json` hold results derived from Space-Track data (names, TLE ages, ECEF trajectories), not TLEs. Mani to decide whether that is fine to commit/push given the redistribution rule.
+- Real Cesium ion imagery is not verified (no token in this environment).
+**Issues:**
+- `make_synthetic_threat` did not converge for TCA = snapshot + 30 h, +30.5 h or +29.5 h (position error 7–10 km); +31 h worked. The build script tries nearby TCAs. The fit in `data/synthetic.py` could be made more robust later.
+- The encounter plot zooms to the 3σ ellipse; with tens-of-km sigmas the 20 m hard body is too small to see (that is the "small miss, low Pc" story, but a zoom inset would help).
+**Next:** Mani's OK to push and open the PR; then M6.2, M6.1.
+
+---
 
 ### 2026-12-15 · Phase 6 · M6.1 prep: offline snapshot and README run section (prompt M-010)
 
