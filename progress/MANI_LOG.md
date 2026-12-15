@@ -13,7 +13,7 @@
 - **Last updated:** 2026-12-15 (M6.3 demo frontend, prompt M-011)
 - **Phase:** 6. Backend done; demo frontend built by Mani (ownership override, see the M6.3 entry)
 - **Working on:** nothing in progress; last prompt M-011
-- **Branch:** `mani/M6.3-demo-frontend` (committed locally, not pushed: waiting for Mani's OK to push and open a PR); `shared/contract-v2` (PR #16, open until Arjun signs off)
+- **Branch:** `mani/M6.3-demo-frontend` (PR #19 open: https://github.com/manii376/orbitshield/pull/19); `shared/contract-v2` (PR #16, open until Arjun signs off)
 - **Blocked by:** Arjun's B0.2 sign-off for contract v2
 - **Contracts:** v2 proposed in PR #16. The frontend handles both v1 and v2 shapes (`miss_z_km`, signed return burn, 0 or 3 decimals).
 - **Next 3 tasks:**
