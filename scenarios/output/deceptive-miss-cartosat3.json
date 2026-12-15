@@ -1,0 +1,574 @@
+{
+ "scenario": {
+  "name": "deceptive-miss-cartosat3",
+  "title": "Small miss, low probability: same threat, 7-day-old data (demo)",
+  "description": "The synthetic threat again (0.2 km miss), but every TLE treated as 7 days older. The uncertainty ellipse grows, so Pc and confidence fall: a small miss is not automatically a high risk.",
+  "asset_norad_id": 44804,
+  "as_of_utc": "2026-12-14T20:24:09.000Z"
+ },
+ "conjunctions": {
+  "source": "scenario",
+  "generated_at": "2026-12-15T13:59:56.000Z",
+  "notes": "Screened 12835 of 32675 objects (altitude-band prefilter \u00b150 km) over 7 days at 60 s in 20.5 s. Degraded for the robustness lab (seed 0): TLE ages +7 d, position noise 0 km (1-sigma per axis) on secondaries, 0 of 32675 objects dropped (0). Pc: Foster 2D, hard-body radius 20 m, position uncertainty from TLE age, calibrated (calibration.json); Monte Carlo (100 / Pc samples, 100,000 to 20,000,000) when Pc >= 1e-06.",
+  "asset": {
+   "norad_id": 44804,
+   "name": "CARTOSAT 3"
+  },
+  "window": {
+   "start_utc": "2026-12-14T20:24:09.000Z",
+   "days": 7.0
+  },
+  "degradation": {
+   "age_offset_days": 7.0,
+   "noise_km": 0.0,
+   "drop_fraction": 0.0
+  },
+  "conjunctions": [
+   {
+    "id": "44804-69006-20261215T032328Z",
+    "primary": {
+     "norad_id": 44804,
+     "name": "CARTOSAT 3",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.227
+    },
+    "secondary": {
+     "norad_id": 69006,
+     "name": "ORBASTRO-JEN1",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.342
+    },
+    "tca_utc": "2026-12-15T03:23:28.984Z",
+    "hours_to_tca": 6.989,
+    "miss_distance_km": 3.9957,
+    "relative_speed_kms": 14.9275,
+    "pc": 6.978760985655279e-06,
+    "pc_method": "foster2d",
+    "pc_mc": 8.025575205187787e-06,
+    "risk_score": 62,
+    "risk_level": "MEDIUM",
+    "confidence": 0.137,
+    "encounter_plane": {
+     "miss_x_km": 3.9957,
+     "miss_z_km": -0.0,
+     "sigma_major_km": 10.5617,
+     "sigma_minor_km": 0.9893,
+     "angle_deg": -19.91,
+     "hbr_km": 0.02
+    },
+    "briefing": "MEDIUM risk: ORBASTRO-JEN1 passes 4.00 km from CARTOSAT 3 at 03:23 UTC on 15 Dec 2026, in 7.0 h. Collision probability 7.0e-6 (about 1 in 140,000). Monitor; an optional burn is available. Confidence is low (0.14): wait for fresher tracking data before deciding."
+   },
+   {
+    "id": "44804-69005-20261215T173706Z",
+    "primary": {
+     "norad_id": 44804,
+     "name": "CARTOSAT 3",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.227
+    },
+    "secondary": {
+     "norad_id": 69005,
+     "name": "GEN1A-2",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.67
+    },
+    "tca_utc": "2026-12-15T17:37:06.894Z",
+    "hours_to_tca": 21.216,
+    "miss_distance_km": 4.3691,
+    "relative_speed_kms": 14.9316,
+    "pc": 7.374162670950028e-06,
+    "pc_method": "foster2d",
+    "pc_mc": 6.563005107124098e-06,
+    "risk_score": 60,
+    "risk_level": "MEDIUM",
+    "confidence": 0.116,
+    "encounter_plane": {
+     "miss_x_km": 4.3691,
+     "miss_z_km": 0.0,
+     "sigma_major_km": 12.7665,
+     "sigma_minor_km": 1.1254,
+     "angle_deg": 16.13,
+     "hbr_km": 0.02
+    },
+    "briefing": "MEDIUM risk: GEN1A-2 passes 4.37 km from CARTOSAT 3 at 17:37 UTC on 15 Dec 2026, in 21.2 h. Collision probability 7.4e-6 (about 1 in 140,000). Monitor; an optional burn is available. Confidence is low (0.12): wait for fresher tracking data before deciding."
+   },
+   {
+    "id": "44804-90000-20261216T032408Z",
+    "primary": {
+     "norad_id": 44804,
+     "name": "CARTOSAT 3",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.227
+    },
+    "secondary": {
+     "norad_id": 90000,
+     "name": "SYNTHETIC DEBRIS (DEMO)",
+     "object_type": "DEBRIS",
+     "tle_age_days": 0.227
+    },
+    "tca_utc": "2026-12-16T03:24:08.998Z",
+    "hours_to_tca": 31.0,
+    "miss_distance_km": 0.2012,
+    "relative_speed_kms": 14.0,
+    "pc": 6.114573008698131e-06,
+    "pc_method": "foster2d",
+    "pc_mc": 5.9311360858818725e-06,
+    "risk_score": 57,
+    "risk_level": "MEDIUM",
+    "confidence": 0.112,
+    "encounter_plane": {
+     "miss_x_km": 0.1998,
+     "miss_z_km": -0.0,
+     "sigma_major_km": 27.8132,
+     "sigma_minor_km": 1.1586,
+     "angle_deg": 88.83,
+     "hbr_km": 0.02
+    },
+    "briefing": "MEDIUM risk: SYNTHETIC DEBRIS (DEMO) passes 0.20 km from CARTOSAT 3 at 03:24 UTC on 16 Dec 2026, in 31.0 h. Collision probability 6.1e-6 (about 1 in 160,000). Monitor; an optional burn is available. Confidence is low (0.11): wait for fresher tracking data before deciding."
+   },
+   {
+    "id": "44804-90000-20261216T041130Z",
+    "primary": {
+     "norad_id": 44804,
+     "name": "CARTOSAT 3",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.227
+    },
+    "secondary": {
+     "norad_id": 90000,
+     "name": "SYNTHETIC DEBRIS (DEMO)",
+     "object_type": "DEBRIS",
+     "tle_age_days": 0.227
+    },
+    "tca_utc": "2026-12-16T04:11:30.720Z",
+    "hours_to_tca": 31.789,
+    "miss_distance_km": 4.1107,
+    "relative_speed_kms": 14.0175,
+    "pc": 8.247989381484976e-08,
+    "pc_method": "foster2d",
+    "pc_mc": null,
+    "risk_score": 35,
+    "risk_level": "LOW",
+    "confidence": 0.111,
+    "encounter_plane": {
+     "miss_x_km": 4.1107,
+     "miss_z_km": 0.0,
+     "sigma_major_km": 28.0049,
+     "sigma_minor_km": 1.1654,
+     "angle_deg": -56.29,
+     "hbr_km": 0.02
+    },
+    "briefing": "LOW risk: SYNTHETIC DEBRIS (DEMO) passes 4.11 km from CARTOSAT 3 at 04:11 UTC on 16 Dec 2026, in 31.8 h. Collision probability 8.2e-8 (about 1 in 12,000,000). No action needed. Confidence is low (0.11): wait for fresher tracking data before deciding."
+   },
+   {
+    "id": "44804-37168-20261216T092857Z",
+    "primary": {
+     "norad_id": 44804,
+     "name": "CARTOSAT 3",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.227
+    },
+    "secondary": {
+     "norad_id": 37168,
+     "name": "SBSS (USA 216)",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.641
+    },
+    "tca_utc": "2026-12-16T09:28:57.895Z",
+    "hours_to_tca": 37.08,
+    "miss_distance_km": 4.2479,
+    "relative_speed_kms": 15.0187,
+    "pc": 5.6597660835915275e-08,
+    "pc_method": "foster2d",
+    "pc_mc": null,
+    "risk_score": 32,
+    "risk_level": "LOW",
+    "confidence": 0.102,
+    "encounter_plane": {
+     "miss_x_km": 4.2479,
+     "miss_z_km": -0.0,
+     "sigma_major_km": 12.5486,
+     "sigma_minor_km": 1.2827,
+     "angle_deg": 82.54,
+     "hbr_km": 0.02
+    },
+    "briefing": "LOW risk: SBSS (USA 216) passes 4.25 km from CARTOSAT 3 at 09:28 UTC on 16 Dec 2026, in 37.1 h. Collision probability 5.7e-8 (about 1 in 18,000,000). No action needed. Confidence is low (0.10): wait for fresher tracking data before deciding."
+   },
+   {
+    "id": "44804-100950-20261216T193032Z",
+    "primary": {
+     "norad_id": 44804,
+     "name": "CARTOSAT 3",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.227
+    },
+    "secondary": {
+     "norad_id": 100950,
+     "name": "GYEONGGISAT-2A",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.426
+    },
+    "tca_utc": "2026-12-16T19:30:32.616Z",
+    "hours_to_tca": 47.107,
+    "miss_distance_km": 3.4907,
+    "relative_speed_kms": 1.2705,
+    "pc": 4.266538958278173e-07,
+    "pc_method": "foster2d",
+    "pc_mc": null,
+    "risk_score": 41,
+    "risk_level": "LOW",
+    "confidence": 0.096,
+    "encounter_plane": {
+     "miss_x_km": 3.4907,
+     "miss_z_km": -0.0,
+     "sigma_major_km": 84.351,
+     "sigma_minor_km": 1.3053,
+     "angle_deg": -39.52,
+     "hbr_km": 0.02
+    },
+    "briefing": "LOW risk: GYEONGGISAT-2A passes 3.49 km from CARTOSAT 3 at 19:30 UTC on 16 Dec 2026, in 47.1 h. Collision probability 4.3e-7 (about 1 in 2,300,000). No action needed. Confidence is low (0.10): wait for fresher tracking data before deciding."
+   },
+   {
+    "id": "44804-100952-20261216T193032Z",
+    "primary": {
+     "norad_id": 44804,
+     "name": "CARTOSAT 3",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.227
+    },
+    "secondary": {
+     "norad_id": 100952,
+     "name": "SATELIOT_8",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.426
+    },
+    "tca_utc": "2026-12-16T19:30:32.668Z",
+    "hours_to_tca": 47.107,
+    "miss_distance_km": 1.549,
+    "relative_speed_kms": 1.2669,
+    "pc": 9.343720424537602e-07,
+    "pc_method": "foster2d",
+    "pc_mc": null,
+    "risk_score": 45,
+    "risk_level": "LOW",
+    "confidence": 0.096,
+    "encounter_plane": {
+     "miss_x_km": 1.549,
+     "miss_z_km": 0.0,
+     "sigma_major_km": 84.3547,
+     "sigma_minor_km": 1.3053,
+     "angle_deg": 76.32,
+     "hbr_km": 0.02
+    },
+    "briefing": "LOW risk: SATELIOT_8 passes 1.55 km from CARTOSAT 3 at 19:30 UTC on 16 Dec 2026, in 47.1 h. Collision probability 9.3e-7 (about 1 in 1,100,000). No action needed. Confidence is low (0.10): wait for fresher tracking data before deciding."
+   },
+   {
+    "id": "44804-66733-20261217T072151Z",
+    "primary": {
+     "norad_id": 44804,
+     "name": "CARTOSAT 3",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.227
+    },
+    "secondary": {
+     "norad_id": 66733,
+     "name": "FLOCK 4H 30",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.42
+    },
+    "tca_utc": "2026-12-17T07:21:51.350Z",
+    "hours_to_tca": 58.962,
+    "miss_distance_km": 4.3977,
+    "relative_speed_kms": 1.5809,
+    "pc": 8.902349235434917e-07,
+    "pc_method": "foster2d",
+    "pc_mc": null,
+    "risk_score": 42,
+    "risk_level": "LOW",
+    "confidence": 0.087,
+    "encounter_plane": {
+     "miss_x_km": 4.3977,
+     "miss_z_km": -0.0,
+     "sigma_major_km": 93.3053,
+     "sigma_minor_km": 1.4023,
+     "angle_deg": -19.35,
+     "hbr_km": 0.02
+    },
+    "briefing": "LOW risk: FLOCK 4H 30 passes 4.40 km from CARTOSAT 3 at 07:21 UTC on 17 Dec 2026, in 59.0 h. Collision probability 8.9e-7 (about 1 in 1,100,000). No action needed. Confidence is low (0.09): wait for fresher tracking data before deciding."
+   },
+   {
+    "id": "44804-37567-20261218T035026Z",
+    "primary": {
+     "norad_id": 44804,
+     "name": "CARTOSAT 3",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.227
+    },
+    "secondary": {
+     "norad_id": 37567,
+     "name": "CZ-4C DEB",
+     "object_type": "DEBRIS",
+     "tle_age_days": 0.825
+    },
+    "tca_utc": "2026-12-18T03:50:26.343Z",
+    "hours_to_tca": 79.438,
+    "miss_distance_km": 3.5763,
+    "relative_speed_kms": 13.9056,
+    "pc": 2.3294172051546485e-06,
+    "pc_method": "foster2d",
+    "pc_mc": 2.2e-06,
+    "risk_score": 43,
+    "risk_level": "MEDIUM",
+    "confidence": 0.072,
+    "encounter_plane": {
+     "miss_x_km": 3.5763,
+     "miss_z_km": -0.0,
+     "sigma_major_km": 46.8929,
+     "sigma_minor_km": 1.6336,
+     "angle_deg": 12.44,
+     "hbr_km": 0.02
+    },
+    "briefing": "MEDIUM risk: CZ-4C DEB passes 3.58 km from CARTOSAT 3 at 03:50 UTC on 18 Dec 2026, in 79.4 h. Collision probability 2.3e-6 (about 1 in 430,000). Monitor; an optional burn is available. Confidence is low (0.07): wait for fresher tracking data before deciding."
+   },
+   {
+    "id": "44804-59808-20261218T141131Z",
+    "primary": {
+     "norad_id": 44804,
+     "name": "CARTOSAT 3",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.227
+    },
+    "secondary": {
+     "norad_id": 59808,
+     "name": "OBJECT D",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.233
+    },
+    "tca_utc": "2026-12-18T14:11:31.508Z",
+    "hours_to_tca": 89.79,
+    "miss_distance_km": 1.696,
+    "relative_speed_kms": 0.9121,
+    "pc": 1.026483911990265e-06,
+    "pc_method": "foster2d",
+    "pc_mc": 1.5e-06,
+    "risk_score": 37,
+    "risk_level": "MEDIUM",
+    "confidence": 0.071,
+    "encounter_plane": {
+     "miss_x_km": 1.696,
+     "miss_z_km": 0.0,
+     "sigma_major_km": 117.767,
+     "sigma_minor_km": 1.6509,
+     "angle_deg": 3.55,
+     "hbr_km": 0.02
+    },
+    "briefing": "MEDIUM risk: OBJECT D passes 1.70 km from CARTOSAT 3 at 14:11 UTC on 18 Dec 2026, in 89.8 h. Collision probability 1.0e-6 (about 1 in 970,000). Monitor; an optional burn is available. Confidence is low (0.07): wait for fresher tracking data before deciding."
+   },
+   {
+    "id": "44804-101099-20261218T172102Z",
+    "primary": {
+     "norad_id": 44804,
+     "name": "CARTOSAT 3",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.227
+    },
+    "secondary": {
+     "norad_id": 101099,
+     "name": "NUSAT-64 (GLADYS WEST)",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 2.408
+    },
+    "tca_utc": "2026-12-18T17:21:02.024Z",
+    "hours_to_tca": 92.948,
+    "miss_distance_km": 1.9998,
+    "relative_speed_kms": 1.2421,
+    "pc": 5.783511966358591e-07,
+    "pc_method": "foster2d",
+    "pc_mc": null,
+    "risk_score": 34,
+    "risk_level": "LOW",
+    "confidence": 0.057,
+    "encounter_plane": {
+     "miss_x_km": 1.9998,
+     "miss_z_km": 0.0,
+     "sigma_major_km": 148.5685,
+     "sigma_minor_km": 1.9431,
+     "angle_deg": 35.72,
+     "hbr_km": 0.02
+    },
+    "briefing": "LOW risk: NUSAT-64 (GLADYS WEST) passes 2.00 km from CARTOSAT 3 at 17:21 UTC on 18 Dec 2026, in 92.9 h. Collision probability 5.8e-7 (about 1 in 1,700,000). No action needed. Confidence is low (0.06): wait for fresher tracking data before deciding."
+   },
+   {
+    "id": "44804-41850-20261218T174431Z",
+    "primary": {
+     "norad_id": 44804,
+     "name": "CARTOSAT 3",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.227
+    },
+    "secondary": {
+     "norad_id": 41850,
+     "name": "CELTEE 1",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.387
+    },
+    "tca_utc": "2026-12-18T17:44:31.157Z",
+    "hours_to_tca": 93.339,
+    "miss_distance_km": 4.3514,
+    "relative_speed_kms": 15.0882,
+    "pc": 1.8453932486072813e-06,
+    "pc_method": "foster2d",
+    "pc_mc": 1.65e-06,
+    "risk_score": 40,
+    "risk_level": "MEDIUM",
+    "confidence": 0.068,
+    "encounter_plane": {
+     "miss_x_km": 4.3514,
+     "miss_z_km": 0.0,
+     "sigma_major_km": 16.5282,
+     "sigma_minor_km": 1.7,
+     "angle_deg": 39.57,
+     "hbr_km": 0.02
+    },
+    "briefing": "MEDIUM risk: CELTEE 1 passes 4.35 km from CARTOSAT 3 at 17:44 UTC on 18 Dec 2026, in 93.3 h. Collision probability 1.8e-6 (about 1 in 540,000). Monitor; an optional burn is available. Confidence is low (0.07): wait for fresher tracking data before deciding."
+   },
+   {
+    "id": "44804-41850-20261218T191917Z",
+    "primary": {
+     "norad_id": 44804,
+     "name": "CARTOSAT 3",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.227
+    },
+    "secondary": {
+     "norad_id": 41850,
+     "name": "CELTEE 1",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.387
+    },
+    "tca_utc": "2026-12-18T19:19:17.923Z",
+    "hours_to_tca": 94.919,
+    "miss_distance_km": 4.7502,
+    "relative_speed_kms": 15.0883,
+    "pc": 1.8250761407439727e-06,
+    "pc_method": "foster2d",
+    "pc_mc": 2.15e-06,
+    "risk_score": 39,
+    "risk_level": "MEDIUM",
+    "confidence": 0.067,
+    "encounter_plane": {
+     "miss_x_km": 4.7502,
+     "miss_z_km": -0.0,
+     "sigma_major_km": 16.7228,
+     "sigma_minor_km": 1.7144,
+     "angle_deg": -35.81,
+     "hbr_km": 0.02
+    },
+    "briefing": "MEDIUM risk: CELTEE 1 passes 4.75 km from CARTOSAT 3 at 19:19 UTC on 18 Dec 2026, in 94.9 h. Collision probability 1.8e-6 (about 1 in 550,000). Monitor; an optional burn is available. Confidence is low (0.07): wait for fresher tracking data before deciding."
+   },
+   {
+    "id": "44804-100652-20261219T010313Z",
+    "primary": {
+     "norad_id": 44804,
+     "name": "CARTOSAT 3",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.227
+    },
+    "secondary": {
+     "norad_id": 100652,
+     "name": "OBJECT B",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.24
+    },
+    "tca_utc": "2026-12-19T01:03:13.238Z",
+    "hours_to_tca": 100.651,
+    "miss_distance_km": 0.3441,
+    "relative_speed_kms": 12.7957,
+    "pc": 1.6501813793515172e-06,
+    "pc_method": "foster2d",
+    "pc_mc": 2.25e-06,
+    "risk_score": 38,
+    "risk_level": "MEDIUM",
+    "confidence": 0.065,
+    "encounter_plane": {
+     "miss_x_km": 0.3438,
+     "miss_z_km": -0.0,
+     "sigma_major_km": 69.211,
+     "sigma_minor_km": 1.7511,
+     "angle_deg": -2.04,
+     "hbr_km": 0.02
+    },
+    "briefing": "MEDIUM risk: OBJECT B passes 0.34 km from CARTOSAT 3 at 01:03 UTC on 19 Dec 2026, in 100.7 h. Collision probability 1.7e-6 (about 1 in 610,000). Monitor; an optional burn is available. Confidence is low (0.07): wait for fresher tracking data before deciding."
+   },
+   {
+    "id": "44804-39922-20261219T170620Z",
+    "primary": {
+     "norad_id": 44804,
+     "name": "CARTOSAT 3",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.227
+    },
+    "secondary": {
+     "norad_id": 39922,
+     "name": "PEGASUS DEB",
+     "object_type": "DEBRIS",
+     "tle_age_days": 5.053
+    },
+    "tca_utc": "2026-12-19T17:06:20.290Z",
+    "hours_to_tca": 116.703,
+    "miss_distance_km": 3.1829,
+    "relative_speed_kms": 10.2306,
+    "pc": 2.637288455082159e-07,
+    "pc_method": "foster2d",
+    "pc_mc": null,
+    "risk_score": 26,
+    "risk_level": "LOW",
+    "confidence": 0.039,
+    "encounter_plane": {
+     "miss_x_km": 3.1827,
+     "miss_z_km": -0.0,
+     "sigma_major_km": 164.8005,
+     "sigma_minor_km": 2.6067,
+     "angle_deg": 60.83,
+     "hbr_km": 0.02
+    },
+    "briefing": "LOW risk: PEGASUS DEB passes 3.18 km from CARTOSAT 3 at 17:06 UTC on 19 Dec 2026, in 116.7 h. Collision probability 2.6e-7 (about 1 in 3,800,000). No action needed. Confidence is low (0.04): wait for fresher tracking data before deciding."
+   },
+   {
+    "id": "44804-100954-20261220T005754Z",
+    "primary": {
+     "norad_id": 44804,
+     "name": "CARTOSAT 3",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.227
+    },
+    "secondary": {
+     "norad_id": 100954,
+     "name": "SPRITE",
+     "object_type": "PAYLOAD",
+     "tle_age_days": 0.427
+    },
+    "tca_utc": "2026-12-20T00:57:54.114Z",
+    "hours_to_tca": 124.563,
+    "miss_distance_km": 3.6424,
+    "relative_speed_kms": 1.2621,
+    "pc": 5.006302917551364e-07,
+    "pc_method": "foster2d",
+    "pc_mc": null,
+    "risk_score": 28,
+    "risk_level": "LOW",
+    "confidence": 0.055,
+    "encounter_plane": {
+     "miss_x_km": 3.6424,
+     "miss_z_km": -0.0,
+     "sigma_major_km": 153.0232,
+     "sigma_minor_km": 1.9953,
+     "angle_deg": 23.67,
+     "hbr_km": 0.02
+    },
+    "briefing": "LOW risk: SPRITE passes 3.64 km from CARTOSAT 3 at 00:57 UTC on 20 Dec 2026, in 124.6 h. Collision probability 5.0e-7 (about 1 in 2,000,000). No action needed. Confidence is low (0.06): wait for fresher tracking data before deciding."
+   }
+  ]
+ },
+ "maneuvers": {}
+}

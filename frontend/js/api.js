@@ -44,9 +44,10 @@ export const api = {
   catalog: (assetId) =>
     MODE === "MOCK" ? getJSON(EXAMPLES + "catalog.json") : getJSON(live("/api/catalog", { asset_id: assetId })),
 
-  conjunctions: (assetId, onWait) =>
+  // degradation: {age_offset_days, noise_km, drop_fraction} for the robustness lab (all 0 = clean data).
+  conjunctions: (assetId, onWait, degradation = {}) =>
     MODE === "MOCK" ? getJSON(EXAMPLES + "conjunctions.json")
-      : getJSON(live("/api/conjunctions", { asset_id: assetId }), onWait),
+      : getJSON(live("/api/conjunctions", { asset_id: assetId, ...degradation }), onWait),
 
   async maneuver(id, onWait) {
     if (MODE !== "MOCK") return getJSON(live(`/api/conjunctions/${encodeURIComponent(id)}/maneuver`), onWait);
